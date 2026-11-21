@@ -138,7 +138,7 @@ fun BarCustomScreen(pkg: String) {
     }) {
         Section("主題") {
             Padded {
-                Segmented(listOf(BarTheme.SYSTEM to "跟隨系統", BarTheme.LIGHT to "淺色", BarTheme.DARK to "深色"), s.theme, Modifier.fillMaxWidth()) { v -> set { it.copy(theme = v) } }
+                Segmented(listOf(BarTheme.SYSTEM to "跟隨系統", BarTheme.LIGHT to "淺色", BarTheme.DARK to "深色"), s.theme, Modifier.fillMaxWidth(), equal = true) { v -> set { it.copy(theme = v) } }
             }
             if (s.theme != BarTheme.DARK) {
                 Div()

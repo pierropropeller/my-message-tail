@@ -194,12 +194,12 @@ fun XChip(label: String, selected: Boolean, available: Boolean = true, onClick: 
 }
 
 @Composable
-fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, equal: Boolean = false, onSelect: (T) -> Unit) {
     Row(modifier.clip(RoundedCornerShape(10.dp)).background(C.line).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         options.forEach { (v, label) ->
             val on = v == selected
             Box(
-                Modifier.height(34.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Color.White else Color.Transparent)
+                (if (equal) Modifier.weight(1f) else Modifier).height(34.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Color.White else Color.Transparent)
                     .clickable { onSelect(v) }.padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(label, fontSize = 13.sp, color = if (on) C.ink else C.ink2, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }

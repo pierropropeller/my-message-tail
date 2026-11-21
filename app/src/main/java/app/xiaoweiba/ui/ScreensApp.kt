@@ -179,10 +179,20 @@ fun AppConfigScreen(pkg: String) {
 }
 
 @Composable
-private fun TimingSection(timing: CheckTiming, onChange: (CheckTiming) -> Unit) {
+private fun TimingSection(timing: CheckTiming, interval: Int, appName: String, onInterval: (Int) -> Unit, onChange: (CheckTiming) -> Unit) {
+    var text by remember { mutableStateOf(interval.toString()) }
     Section("什麼時候檢查") {
         Padded {
-            Segmented(listOf(CheckTiming.WITH_APP to "開 Claude 時", CheckTiming.ALWAYS to "全天候"), timing, Modifier.fillMaxWidth(), onChange)
+            Segmented(listOf(CheckTiming.WITH_APP to "開 $appName 時", CheckTiming.ALWAYS to "全天候"), timing, Modifier.fillMaxWidth(), equal = true, onSelect = onChange)
+        }
+        Div()
+        LabeledRow("每隔幾分鐘") {
+            XTextField(text, { v ->
+                text = v.filter { it.isDigit() }.take(3)
+                text.toIntOrNull()?.takeIf { it >= 1 }?.let(onInterval)
+            }, Modifier.width(64.dp), keyboard = androidx.compose.ui.text.input.KeyboardType.Number)
+            Spacer(Modifier.width(8.dp))
+            Text("分鐘", fontSize = 14.sp, color = C.ink2)
         }
     }
 }
@@ -242,7 +252,9 @@ fun HealthProxyScreen(pkg: String) {
             }
             if (result.at > 0) { Div(); ResultLine(result.detail, if (result.level == Level.UNKNOWN) null else result.level == Level.OK) }
         }
-        TimingSection(cfg.timing) { t -> Store.global { it.copy(proxy = it.proxy.copy(timing = t)) } }
+        TimingSection(cfg.timing, cfg.intervalMin, state.app(pkg)?.label ?: "App",
+            onInterval = { n -> Store.global { it.copy(proxy = it.proxy.copy(intervalMin = n)) } },
+        ) { t -> Store.global { it.copy(proxy = it.proxy.copy(timing = t)) } }
     }
 }
 
@@ -271,7 +283,9 @@ fun HealthClaudeScreen(pkg: String) {
             }
             if (result.at > 0 || result.detail.isNotEmpty()) { Div(); ResultLine(result.detail, if (result.level == Level.UNKNOWN) null else result.level == Level.OK) }
         }
-        TimingSection(cfg.timing) { t -> Store.global { it.copy(claude = it.claude.copy(timing = t)) } }
+        TimingSection(cfg.timing, cfg.intervalMin, "Claude",
+            onInterval = { n -> Store.global { it.copy(claude = it.claude.copy(intervalMin = n)) } },
+        ) { t -> Store.global { it.copy(claude = it.claude.copy(timing = t)) } }
     }
 }
 

@@ -88,19 +88,22 @@ object Health {
     private suspend fun runDue(entering: Boolean) {
         val g = Store.current.global
         val now = System.currentTimeMillis()
-        val period = 5 * 60_000L
+        val proxyPeriod = g.proxy.intervalMin.coerceAtLeast(1) * 60_000L
+        val claudePeriod = g.claude.intervalMin.coerceAtLeast(1) * 60_000L
+        // Re-entering the conversation checks again only if the last check is over a minute old,
+        // so switching apps back and forth doesn't hammer the APIs.
         val conv = conversationPkg
         val apps = Store.current.apps
         val anyProxy = apps.any { it.proxyCheck(g) }
         if (anyProxy) {
             val allowed = g.proxy.timing == CheckTiming.ALWAYS || (conv != null && Store.current.app(conv)?.proxyCheck(g) == true)
-            if (allowed && (now - lastProxyRun >= period || (entering && now - lastProxyRun > 60_000))) {
+            if (allowed && (now - lastProxyRun >= proxyPeriod || (entering && now - lastProxyRun > 60_000))) {
                 lastProxyRun = now; checkProxy(manual = false)
             }
         }
         if (g.claude.enabled) {
             val allowed = g.claude.timing == CheckTiming.ALWAYS || conv == CLAUDE_PKG
-            if (allowed && (now - lastClaudeRun >= period || (entering && now - lastClaudeRun > 60_000))) {
+            if (allowed && (now - lastClaudeRun >= claudePeriod || (entering && now - lastClaudeRun > 60_000))) {
                 lastClaudeRun = now; checkClaude()
             }
         }

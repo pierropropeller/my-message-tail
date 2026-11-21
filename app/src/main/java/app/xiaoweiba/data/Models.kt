@@ -294,6 +294,7 @@ data class ProxyCfg(
     val enabled: Boolean = false,
     val testUrl: String = DEFAULT_TEST_URL,
     val timing: CheckTiming = CheckTiming.WITH_APP,
+    val intervalMin: Int = 5,
 ) {
     companion object { const val DEFAULT_TEST_URL = "https://ipv4.icanhazip.com" }
 }
@@ -303,6 +304,7 @@ data class ClaudeCfg(
     val enabled: Boolean = false,
     val url: String = DEFAULT_STATUS_URL,
     val timing: CheckTiming = CheckTiming.WITH_APP,
+    val intervalMin: Int = 5,
 ) {
     companion object { const val DEFAULT_STATUS_URL = "https://status.claude.com/api/v2/status.json" }
 }
