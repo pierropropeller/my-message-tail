@@ -18,7 +18,6 @@ import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -346,7 +345,7 @@ fun CropScreen(pkg: String, forWhat: CropFor, uri: Uri) {
                 nav.pop()
             }.padding(8.dp))
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).transformable(ts), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().weight(1f).transformable(ts), contentAlignment = Alignment.Center) {
             val bmp = bitmap
             val crop = 280.dp
             if (bmp != null) {

@@ -50,6 +50,7 @@ import app.xiaoweiba.data.SecureStore
 import app.xiaoweiba.data.Store
 import app.xiaoweiba.health.Health
 import app.xiaoweiba.health.Level
+import app.xiaoweiba.service.StatusService
 import kotlinx.coroutines.launch
 
 fun displayModeLabel(m: DisplayMode) = when (m) {
@@ -111,9 +112,9 @@ fun AppConfigScreen(pkg: String) {
             Banner(what, "去偵測", C.accent, C.accentBg) { startDetect(ctx, pkg) }
         }
         Section("懸浮元素") {
-            ToggleRow("狀態列", app.barOn) { v -> Store.app(pkg) { it.copy(barOn = v) }; app.xiaoweiba.service.StatusService.start(ctx) }
+            ToggleRow("狀態列", app.barOn) { v -> Store.app(pkg) { it.copy(barOn = v) }; StatusService.start(ctx) }
             Div()
-            ToggleRow("按鈕", app.buttonOn) { v -> Store.app(pkg) { it.copy(buttonOn = v) }; app.xiaoweiba.service.StatusService.start(ctx) }
+            ToggleRow("按鈕", app.buttonOn) { v -> Store.app(pkg) { it.copy(buttonOn = v) }; StatusService.start(ctx) }
         }
         Section("客製化") {
             NavRow("狀態列", enabled = app.barOn) { nav.push(Screen.BarCustom(pkg)) }
@@ -201,7 +202,7 @@ fun HealthProxyScreen(pkg: String) {
 
     Page("Proxy", onBack = { commit(); nav.pop() }) {
         Section(null) {
-            ToggleRow("啟用", cfg.enabled) { v -> Store.global { it.copy(proxy = it.proxy.copy(enabled = v)) }; app.xiaoweiba.service.StatusService.start(ctx) }
+            ToggleRow("啟用", cfg.enabled) { v -> Store.global { it.copy(proxy = it.proxy.copy(enabled = v)) }; StatusService.start(ctx) }
             Div()
             if (editing) {
                 InputRow("Proxy", draft, onChange = { draft = it }, onFocusLost = { commit() })

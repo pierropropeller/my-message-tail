@@ -126,10 +126,11 @@ object Health {
                 .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
                 .proxy(Proxy(if (socks) Proxy.Type.SOCKS else Proxy.Type.HTTP, InetSocketAddress.createUnresolved(host, port)))
             if (!socks && user != null) {
-                b.proxyAuthenticator { _, resp ->
-                    if (resp.request.header("Proxy-Authorization") != null) null
-                    else resp.request.newBuilder().header("Proxy-Authorization", Credentials.basic(user, pass ?: "")).build()
-                }
+                b.proxyAuthenticator(object : okhttp3.Authenticator {
+                    override fun authenticate(route: okhttp3.Route?, response: okhttp3.Response): Request? =
+                        if (response.request.header("Proxy-Authorization") != null) null
+                        else response.request.newBuilder().header("Proxy-Authorization", Credentials.basic(user, pass ?: "")).build()
+                })
             }
             if (socks && user != null) {
                 Authenticator.setDefault(object : Authenticator() {
