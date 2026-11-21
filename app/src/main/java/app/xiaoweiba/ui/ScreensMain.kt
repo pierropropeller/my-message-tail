@@ -91,7 +91,7 @@ fun OnboardingScreen(step: Int) {
                     Image(painterResource(R.drawable.ic_tail), null, Modifier.size(60.dp))
                 }
                 Spacer(Modifier.height(24.dp))
-                Text("嗨，我是小尾巴", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = C.ink)
+                Text("嗨，我是 Autosign", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = C.ink)
                 Spacer(Modifier.height(12.dp))
                 Text("在 Claude 對話頁旁邊放一個狀態列和一顆按鈕，點一下就把現在的地點、天氣、音樂、行程貼上並送出。", fontSize = 15.sp, color = C.ink2, lineHeight = 22.sp)
                 Spacer(Modifier.weight(1f))
@@ -100,7 +100,7 @@ fun OnboardingScreen(step: Int) {
             2 -> {
                 val on = remember(tick) { Perms.a11y(ctx) }
                 Spacer(Modifier.height(24.dp))
-                Steps(listOf("系統設定 → 應用程式 → 小尾巴", "右上角 ⋮ → 允許受限設定", "無障礙 → 小尾巴 → 開啟"))
+                Steps(listOf("系統設定 → 應用程式 → Autosign", "右上角 ⋮ → 允許受限設定", "無障礙 → Autosign → 開啟"))
                 Spacer(Modifier.height(24.dp))
                 Text("開啟無障礙服務", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = C.ink)
                 Spacer(Modifier.height(8.dp))
@@ -173,7 +173,7 @@ fun HomeScreen() {
     val a11yOn by A11yState.connected.collectAsState()
     val a11ySetting = remember(tick, a11yOn) { Perms.a11y(ctx) }
     val granted = remember(tick) { permCount(ctx) }
-    Page("小尾巴", onBack = null) {
+    Page("Autosign", onBack = null) {
         if (!a11ySetting) {
             Banner("無障礙服務被系統關掉了", "重新開啟", C.red, C.redBg) { nav.push(Screen.Onboarding(2)) }
         }

@@ -59,7 +59,7 @@ class StatusService : Service() {
         val pi = PendingIntent.getActivity(this, 0, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, App.CH_SERVICE)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (a11yOn) "小尾巴運作中" else "無障礙服務關了，點這裡重新開")
+            .setContentTitle(if (a11yOn) "Autosign 運作中" else "無障礙服務關了，點這裡重新開")
             .setOngoing(true)
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_MIN)

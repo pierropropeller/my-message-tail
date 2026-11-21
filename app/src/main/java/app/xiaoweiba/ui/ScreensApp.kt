@@ -74,7 +74,7 @@ fun SendKeyHelpDialog(pkg: String, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("發送鍵標籤", fontWeight = FontWeight.Bold) },
         text = {
-            Text("小尾巴貼好文字之後，會在畫面上找叫這個名字的按鈕，然後幫你按下去。\n\n這個名字是系統讀到的按鈕名稱，不一定是畫面上看到的字。不知道填什麼，按「去偵測」掃一次就知道。", lineHeight = 21.sp)
+            Text("Autosign 貼好文字之後，會在畫面上找叫這個名字的按鈕，然後幫你按下去。\n\n這個名字是系統讀到的按鈕名稱，不一定是畫面上看到的字。不知道填什麼，按「去偵測」掃一次就知道。", lineHeight = 21.sp)
         },
         confirmButton = { TextButton(onClick = { onDismiss(); startDetect(ctx, pkg) }) { Text("去偵測", color = C.accent) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("知道了", color = C.ink2) } },

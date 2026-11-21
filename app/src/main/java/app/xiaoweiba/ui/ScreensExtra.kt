@@ -267,7 +267,7 @@ private fun NotifyCard(title: String, body: String) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(16.dp).clip(CircleShape).background(C.accent))
             Spacer(Modifier.width(6.dp))
-            Text("小尾巴 · ${Format.clock()}", fontSize = 12.sp, color = C.ink2)
+            Text("Autosign · ${Format.clock()}", fontSize = 12.sp, color = C.ink2)
         }
         Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = C.ink)
         Text(body, fontSize = 14.sp, color = C.ink)

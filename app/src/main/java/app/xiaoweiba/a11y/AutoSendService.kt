@@ -171,7 +171,7 @@ class AutoSendService : AccessibilityService() {
         val existing = input?.let { if (it.isShowingHintText) "" else it.text?.toString().orEmpty() }.orEmpty()
         // The format's lead (default two line breaks + "— ") already separates it from what was typed.
         val toInsert = payload
-        cm?.setPrimaryClip(ClipData.newPlainText("小尾巴", payload))
+        cm?.setPrimaryClip(ClipData.newPlainText("Autosign", payload))
         if (input == null) return SendResult.PASTE_FAILED
         input.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val end = existing.length
@@ -179,7 +179,7 @@ class AutoSendService : AccessibilityService() {
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, end)
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
         })
-        cm?.setPrimaryClip(ClipData.newPlainText("小尾巴", toInsert))
+        cm?.setPrimaryClip(ClipData.newPlainText("Autosign", toInsert))
         var pasted = input.performAction(AccessibilityNodeInfo.ACTION_PASTE)
         delay(150)
         if (pasted) {
@@ -192,7 +192,7 @@ class AutoSendService : AccessibilityService() {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, existing + toInsert)
             })
         }
-        cm?.setPrimaryClip(ClipData.newPlainText("小尾巴", payload))
+        cm?.setPrimaryClip(ClipData.newPlainText("Autosign", payload))
         if (!pasted) return SendResult.PASTE_FAILED
         if (!app.autoSend) return SendResult.PASTED
         repeat(4) {

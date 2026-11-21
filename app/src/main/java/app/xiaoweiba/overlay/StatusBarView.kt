@@ -142,7 +142,7 @@ class StatusBarView(context: Context) : FrameLayout(context) {
             row2.addView(text(it, size2, c.text2, flexible = row2.childCount == 1))
             minW[1] += context.dpi(19) + measure("25", size2)
         }
-        if (row1.childCount == 0 && row2.childCount == 0) row1.addView(text("小尾巴", size1, textColor))
+        if (row1.childCount == 0 && row2.childCount == 0) row1.addView(text("Autosign", size1, textColor))
         if (row1.childCount > 0) content.addView(row1)
         if (row2.childCount > 0) {
             content.addView(row2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {

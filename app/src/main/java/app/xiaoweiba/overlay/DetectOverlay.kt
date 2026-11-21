@@ -131,7 +131,7 @@ class DetectOverlay(
         val scroll = ScrollView(ctx).apply { addView(list) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, minOf(area.height / 2, ctx.dpi(60) * results.size.coerceAtLeast(1) + ctx.dpi(16))))
         val done = TextView(ctx).apply {
-            text = "完成，回小尾巴"; gravity = Gravity.CENTER; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+            text = "完成，回 Autosign"; gravity = Gravity.CENTER; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); isClickable = true
             background = GradientDrawable().apply { cornerRadius = ctx.dp(14f); setColor(ink) }
             setOnClickListener { dismiss(); onDone() }
