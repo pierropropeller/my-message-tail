@@ -181,11 +181,17 @@ object LastAppSource {
             add(LastAppCfg.SYSTEM_UI)
             current?.let { add(it) }
         }
+        val launchable = mutableMapOf<String, Boolean>()
+        fun userFacing(pkg: String): Boolean = launchable.getOrPut(pkg) {
+            runCatching { context.packageManager.getLaunchIntentForPackage(pkg) != null }.getOrDefault(false)
+        }
         var last: String? = null
         val e = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
-            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED && e.packageName !in excluded) last = e.packageName
+            if (e.eventType != UsageEvents.Event.ACTIVITY_RESUMED || e.packageName in excluded) continue
+            if (cfg.skipSystem && !userFacing(e.packageName)) continue
+            last = e.packageName
         }
         return last
     }

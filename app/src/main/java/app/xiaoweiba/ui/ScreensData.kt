@@ -536,6 +536,8 @@ fun DsLastAppScreen() {
         NeedPermission("需要使用情況存取權", remember(tick) { Perms.usage(ctx) }) { Perms.openUsage(ctx) }
         Section(null) { ToggleRow("啟用", l.enabled) { v -> Store.global { it.copy(lastApp = it.lastApp.copy(enabled = v)) } } }
         Section("不算這些 App") {
+            ToggleRow("所有系統 App", l.skipSystem) { v -> Store.global { it.copy(lastApp = it.lastApp.copy(skipSystem = v)) }; DataHub.refreshLastApp() }
+            Div()
             l.excluded.forEachIndexed { i, token ->
                 if (i > 0) Div()
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {

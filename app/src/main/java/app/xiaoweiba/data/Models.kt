@@ -282,6 +282,8 @@ data class BatteryCfg(
 data class LastAppCfg(
     val enabled: Boolean = true,
     val excluded: List<String> = listOf(LAUNCHER, SYSTEM_UI, "com.google.android.inputmethod.latin"),
+    /** Skip system apps (anything without a home-screen icon: photo picker, package installer…). */
+    val skipSystem: Boolean = true,
 ) {
     companion object {
         const val LAUNCHER = "@launcher"
