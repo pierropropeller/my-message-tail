@@ -79,7 +79,8 @@ object Health {
 
     fun marker(pkg: String?): Marker? {
         val g = Store.current.global
-        if (g.proxy.enabled && _proxy.value.level == Level.FAIL) return Marker.PROXY
+        val app = Store.current.app(pkg)
+        if (app != null && app.proxyCheck(g) && _proxy.value.level == Level.FAIL) return Marker.PROXY
         if (pkg == CLAUDE_PKG && g.claude.enabled && _claude.value.level == Level.FAIL) return Marker.CLAUDE
         return null
     }
@@ -89,8 +90,10 @@ object Health {
         val now = System.currentTimeMillis()
         val period = 5 * 60_000L
         val conv = conversationPkg
-        if (g.proxy.enabled) {
-            val allowed = g.proxy.timing == CheckTiming.ALWAYS || conv != null
+        val apps = Store.current.apps
+        val anyProxy = apps.any { it.proxyCheck(g) }
+        if (anyProxy) {
+            val allowed = g.proxy.timing == CheckTiming.ALWAYS || (conv != null && Store.current.app(conv)?.proxyCheck(g) == true)
             if (allowed && (now - lastProxyRun >= period || (entering && now - lastProxyRun > 60_000))) {
                 lastProxyRun = now; checkProxy(manual = false)
             }

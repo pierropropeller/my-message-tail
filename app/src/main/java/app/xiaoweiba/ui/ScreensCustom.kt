@@ -286,6 +286,8 @@ fun ButtonCustomScreen(pkg: String) {
             if (s.snapEdge) {
                 SliderRow("離邊距離", "${s.edgeDp} dp", s.edgeDp.toFloat(), 0f..48f) { v -> set { it.copy(edgeDp = v.roundToInt()) } }
             }
+            SliderRow("離鍵盤距離", "${s.imeGapDp} dp", s.imeGapDp.toFloat(), 0f..48f) { v -> set { it.copy(imeGapDp = v.roundToInt()) } }
+            SliderRow("離頂部距離", "${s.topGapDp} dp", s.topGapDp.toFloat(), 0f..48f) { v -> set { it.copy(topGapDp = v.roundToInt()) } }
         }
     }
     if (iconColorDialog) ColorDialog(s.iconColor ?: autoIconColor(s.color), withAlpha = true, onDismiss = { iconColorDialog = false }) { c -> set { it.copy(iconColor = c) } }

@@ -9,7 +9,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -95,13 +94,12 @@ class DetectOverlay(
             val isSend = r.label.lowercase() in send
             val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
             texts.addView(label(r.label, 14f, ink, bold = true))
-            val sub = listOfNotNull(if (known) "已在清單" else null, if (isSend) "發送鍵" else null).joinToString("・")
-            if (sub.isNotEmpty()) texts.addView(label(sub, 12f, 0xFF1E6B34.toInt()))
             row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-            if (!known) row.addView(smallButton("加進辨識", filled = false) {
+            // Done states stay in place of the button, in green, so it's clear what happened.
+            row.addView(if (known) doneTag("✓ 已在清單") else smallButton("加進辨識", filled = false) {
                 Store.app(pkg) { it.copy(convLabels = (it.convLabels + r.label).distinct()) }; drawPanel()
             })
-            if (!isSend) row.addView(smallButton("設成發送鍵", filled = true) {
+            row.addView(if (isSend) doneTag("✓ 發送鍵") else smallButton("設成發送鍵", filled = true) {
                 Store.app(pkg) { it.copy(sendKeyLabels = listOf(r.label)) }; drawPanel()
             })
             list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dpi(8) })
@@ -109,8 +107,9 @@ class DetectOverlay(
         val area = ctx.screenArea()
         val scroll = ScrollView(ctx).apply { addView(list) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, minOf(area.height / 2, ctx.dpi(60) * results.size.coerceAtLeast(1) + ctx.dpi(16))))
-        val done = Button(ctx).apply {
-            text = "完成，回小尾巴"; isAllCaps = false; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+        val done = TextView(ctx).apply {
+            text = "完成，回小尾巴"; gravity = Gravity.CENTER; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); isClickable = true
             background = GradientDrawable().apply { cornerRadius = ctx.dp(14f); setColor(ink) }
             setOnClickListener { dismiss(); onDone() }
         }
@@ -125,12 +124,22 @@ class DetectOverlay(
         maxLines = 2
     }
 
-    private fun smallButton(s: String, filled: Boolean, onClick: () -> Unit) = Button(ctx).apply {
-        text = s; isAllCaps = false
+    private fun doneTag(s: String) = TextView(ctx).apply {
+        text = s; gravity = Gravity.CENTER
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); typeface = Typeface.DEFAULT_BOLD
+        setTextColor(0xFF1E6B34.toInt())
+        setPadding(ctx.dpi(10), 0, ctx.dpi(10), 0)
+        background = GradientDrawable().apply { cornerRadius = ctx.dp(10f); setColor(0xFFE6F4EA.toInt()) }
+        layoutParams = LinearLayout.LayoutParams(-2, ctx.dpi(36)).apply { marginStart = ctx.dpi(6) }
+    }
+
+    /** Plain TextView, not Button: Button's built-in elevation drew a grey shadow around the corners. */
+    private fun smallButton(s: String, filled: Boolean, onClick: () -> Unit) = TextView(ctx).apply {
+        text = s; gravity = Gravity.CENTER
+        isClickable = true; isFocusable = true
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         setTextColor(if (filled) Color.WHITE else 0xFF8A3E15.toInt())
-        minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
-        setPadding(ctx.dpi(10), ctx.dpi(6), ctx.dpi(10), ctx.dpi(6))
+        setPadding(ctx.dpi(10), 0, ctx.dpi(10), 0)
         background = GradientDrawable().apply {
             cornerRadius = ctx.dp(10f)
             if (filled) setColor(accent) else { setColor(0xFFFBEEE6.toInt()); setStroke(ctx.dpi(1), accent) }

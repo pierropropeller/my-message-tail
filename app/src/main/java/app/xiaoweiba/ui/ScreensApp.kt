@@ -100,6 +100,12 @@ fun AppConfigScreen(pkg: String) {
     val claude by Health.claude.collectAsState()
     var help by remember { mutableStateOf(false) }
     var sendKey by remember(pkg) { mutableStateOf(app.sendKeyLabels.joinToString(", ")) }
+    // Detection (or anything else) changed the labels: show them right away.
+    val storedKeys = app.sendKeyLabels.joinToString(", ")
+    androidx.compose.runtime.LaunchedEffect(storedKeys) {
+        val typed = sendKey.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }
+        if (typed != app.sendKeyLabels) sendKey = storedKeys
+    }
     var confirmRemove by remember { mutableStateOf(false) }
 
     Page(app.label, onBack = { nav.pop() }, leading = { AppIcon(pkg, 32) }) {
@@ -123,8 +129,8 @@ fun AppConfigScreen(pkg: String) {
         }
         Section("Health check") {
             NavRow("Proxy", leading = { HealthIcon(true) },
-                value = when { !g.proxy.enabled -> "關"; proxy.level == Level.OK -> "正常"; proxy.level == Level.FAIL -> "異常"; else -> "未檢查" },
-                valueColor = when { !g.proxy.enabled -> C.ink3; proxy.level == Level.OK -> C.greenInk; proxy.level == Level.FAIL -> C.red; else -> C.ink3 },
+                value = when { !app.proxyCheck(g) -> "關"; proxy.level == Level.OK -> "正常"; proxy.level == Level.FAIL -> "異常"; else -> "未檢查" },
+                valueColor = when { !app.proxyCheck(g) -> C.ink3; proxy.level == Level.OK -> C.greenInk; proxy.level == Level.FAIL -> C.red; else -> C.ink3 },
             ) { nav.push(Screen.HealthProxy(pkg)) }
             if (pkg == CLAUDE_PKG) {
                 Div()
@@ -202,7 +208,16 @@ fun HealthProxyScreen(pkg: String) {
 
     Page("Proxy", onBack = { commit(); nav.pop() }) {
         Section(null) {
-            ToggleRow("啟用", cfg.enabled) { v -> Store.global { it.copy(proxy = it.proxy.copy(enabled = v)) }; StatusService.start(ctx) }
+            val app = state.app(pkg)
+            ToggleRow("啟用", app?.proxyCheck(state.global) == true) { v ->
+                // Freeze the other apps on what they had, so switching this one doesn't move them.
+                Store.update { st ->
+                    st.copy(apps = st.apps.map { a ->
+                        if (a.pkg == pkg) a.copy(proxyOn = v) else a.copy(proxyOn = a.proxyCheck(st.global))
+                    })
+                }
+                StatusService.start(ctx)
+            }
             Div()
             if (editing) {
                 InputRow("Proxy", draft, onChange = { draft = it }, onFocusLost = { commit() })

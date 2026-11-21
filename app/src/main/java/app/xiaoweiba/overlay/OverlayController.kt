@@ -141,13 +141,11 @@ class OverlayController(private val service: AutoSendService) {
         if (v.parent == null || !draggingButton) {
             p.x = base.first; p.y = base.second
             // Keyboard up: lift the button above it, put it back when the keyboard closes.
-            val ime = A11yState.imeHeight.value
-            if (ime > 0) p.y = minOf(p.y, area.height - ime - size - ctx.dpi(4))
-            clamp(p, size, size)
+            clampButton(p, v, app.button)
         }
         if (v.parent == null) {
             Drag(v, wm, p, locked = { Store.current.global.buttonLocked },
-                clamp = { draggingButton = true; clamp(it, size, size) },
+                clamp = { draggingButton = true; clampButton(it, v, Store.current.app(app.pkg)?.button ?: app.button) },
                 onTap = { currentApp()?.let { send(it) } },
                 onLongPress = { toggleLock(bar = false) },
                 onDragEnd = { draggingButton = false; snapAndSave(v, p) })
@@ -167,7 +165,7 @@ class OverlayController(private val service: AutoSendService) {
             val rightX = area.width - area.right - size + v.pad - edge
             p.x = if (p.x + size / 2 < area.width / 2) leftX else rightX
         }
-        clamp(p, size, size)
+        style?.let { clampButton(p, v, it) } ?: clamp(p, size, size)
         runCatching { wm.updateViewLayout(v, p) }
         val pkg = buttonPkg ?: return
         val pos = Pos(p.x / (area.width - size).coerceAtLeast(1).toFloat(), p.y / (area.height - size).coerceAtLeast(1).toFloat())
@@ -177,6 +175,24 @@ class OverlayController(private val service: AutoSendService) {
     private fun removeButton() {
         button?.let { if (it.parent != null) runCatching { wm.removeView(it) } }
         button = null; buttonParams = null; buttonPkg = null
+    }
+
+    /**
+     * The button's window has a transparent shadow margin ([FloatButtonView.pad]) around the
+     * visible circle, so bounds are measured from the circle: 0 dp = touching the keyboard /
+     * the top of the screen (overlapping the target app's own send key is fine).
+     */
+    private fun clampButton(p: WindowManager.LayoutParams, v: FloatButtonView, style: app.xiaoweiba.data.ButtonStyle) {
+        val a = ctx.screenArea()
+        val size = v.totalSize
+        val pad = v.pad
+        val slack = ctx.dpi(12)
+        p.x = p.x.coerceIn(a.left - pad - slack, (a.width - a.right - size + pad + slack).coerceAtLeast(a.left - pad - slack))
+        val ime = A11yState.imeHeight.value
+        val bottom = if (ime > 0) a.height - ime - ctx.dpi(style.imeGapDp) else a.height - a.bottom
+        val minY = -pad + ctx.dpi(style.topGapDp)
+        val maxY = (bottom - size + pad).coerceAtLeast(minY)
+        p.y = p.y.coerceIn(minY, maxY)
     }
 
     private fun clamp(p: WindowManager.LayoutParams, w: Int, h: Int) {

@@ -115,6 +115,9 @@ data class ButtonStyle(
     val shadowAlpha: Float = 0.28f,
     val snapEdge: Boolean = true,
     val edgeDp: Int = 8,
+    /** Gap kept above the keyboard / below the top of the screen when dragging. */
+    val imeGapDp: Int = 0,
+    val topGapDp: Int = 0,
 )
 
 @Serializable
@@ -131,7 +134,10 @@ data class TargetApp(
     val bar: BarStyle = BarStyle(),
     val button: ButtonStyle = ButtonStyle(),
     val buttonPos: Pos? = null,
+    /** Proxy health check for this app. null = not set yet (follows the old shared switch). */
+    val proxyOn: Boolean? = null,
 ) {
+    fun proxyCheck(g: GlobalCfg): Boolean = proxyOn ?: g.proxy.enabled
     val active: Boolean get() = barOn || buttonOn
     val needsSetup: Boolean get() = sendKeyLabels.isEmpty() || convLabels.isEmpty()
 }
