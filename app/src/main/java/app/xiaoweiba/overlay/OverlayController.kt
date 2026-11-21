@@ -218,13 +218,13 @@ class OverlayController(private val service: AutoSendService) {
         if (busy) return
         if (!skipHealth) {
             when (Health.marker(app.pkg)) {
-                Marker.PROXY -> { toast.show(ToastKind.ERROR, "Proxy 異常，這次可能發不出去", "仍然送出") { send(app, true) }; return }
-                Marker.CLAUDE -> { toast.show(ToastKind.WARN, "Claude 狀態異常，可能發不出去", "仍然送出") { send(app, true) }; return }
+                Marker.PROXY -> { toast.show(ToastKind.ERROR, "Proxy 異常", "仍送出") { send(app, true) }; return }
+                Marker.CLAUDE -> { toast.show(ToastKind.WARN, "Claude 異常", "仍送出") { send(app, true) }; return }
                 null -> {}
             }
         }
         if (app.displayMode != DisplayMode.ALWAYS && app.convLabels.isNotEmpty() && !A11yState.conversation.value) {
-            toast.show(ToastKind.INFO, "先打開一個對話"); return
+            toast.show(ToastKind.INFO, "不在對話頁"); return
         }
         busy = true; button?.busy = true
         service.scope.launch {
@@ -239,8 +239,8 @@ class OverlayController(private val service: AutoSendService) {
             when (res) {
                 SendResult.SENT -> { vibrate(30); sentLastApp?.let { DataHub.markLastAppSent(it) }; toast.show(ToastKind.OK, "已送出") }
                 SendResult.PASTED -> { vibrate(30); sentLastApp?.let { DataHub.markLastAppSent(it) }; toast.show(ToastKind.OK, "已貼上") }
-                SendResult.NO_SEND_KEY -> toast.show(ToastKind.WARN, "已貼上，但找不到發送鍵", "重新偵測") { A11yState.detectPkg.value = app.pkg }
-                SendResult.PASTE_FAILED -> toast.show(ToastKind.ERROR, "貼不上，已複製到剪貼簿")
+                SendResult.NO_SEND_KEY -> toast.show(ToastKind.WARN, "找不到發送鍵", "偵測") { A11yState.detectPkg.value = app.pkg }
+                SendResult.PASTE_FAILED -> toast.show(ToastKind.ERROR, "貼不上，已複製")
             }
         }
     }
@@ -265,6 +265,7 @@ class OverlayController(private val service: AutoSendService) {
                 scan = { service.scanButtons(pkg) },
                 onDone = {
                     A11yState.detectPkg.value = null
+                    A11yState.detectSlot.value = null
                     ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
                     service.recheck()
                 }).also { detect = it }

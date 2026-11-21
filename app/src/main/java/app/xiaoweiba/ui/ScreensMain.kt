@@ -223,6 +223,7 @@ fun PickAppScreen(forWhat: PickFor) {
     val title = when (forWhat) {
         PickFor.TARGET -> "新增目標 App"; PickFor.MUSIC -> "手動加音樂 App"
         PickFor.LAST_APP_EXCLUDE -> "不算這個 App"; PickFor.MOCK_APP -> "模擬定位 App"
+        PickFor.PROXY_APP -> "Proxy App"
     }
     Page(title, onBack = { nav.pop() }) {
         XTextField(query, { query = it })
@@ -240,6 +241,7 @@ fun PickAppScreen(forWhat: PickFor) {
                         PickFor.MUSIC -> { Store.global { g -> g.copy(music = g.music.copy(apps = g.music.apps + (a.pkg to true))) }; nav.pop() }
                         PickFor.LAST_APP_EXCLUDE -> { Store.global { g -> g.copy(lastApp = g.lastApp.copy(excluded = (g.lastApp.excluded + a.pkg).distinct())) }; nav.pop() }
                         PickFor.MOCK_APP -> { Store.global { g -> g.copy(address = g.address.copy(mock = g.address.mock.copy(appPkg = a.pkg))) }; nav.pop() }
+                        PickFor.PROXY_APP -> { Store.global { g -> g.copy(proxy = g.proxy.copy(auto = g.proxy.auto.copy(appPkg = a.pkg))) }; nav.pop() }
                     }
                 }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(a.pkg, 40)

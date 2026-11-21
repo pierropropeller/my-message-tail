@@ -120,7 +120,10 @@ class AutoSendService : AccessibilityService() {
     }
 
     private fun setState(pkg: String?, page: Boolean, conv: Boolean, immediate: Boolean) {
-        if (A11yState.foreground.value != pkg) DataHub.currentTarget = pkg
+        if (A11yState.foreground.value != pkg) {
+            DataHub.currentTarget = pkg
+            if (pkg != null) app.xiaoweiba.health.VpnAuto.onEnter(this, pkg)
+        }
         val apply = {
             A11yState.foreground.value = pkg
             A11yState.pageOk.value = page
@@ -203,6 +206,20 @@ class AutoSendService : AccessibilityService() {
     }
 
     fun scanButtons(pkg: String): List<NodeFinder.Labeled> = NodeFinder.buttons(targetRoot(pkg))
+
+    /** Click the first visible, enabled node named [label] in any app window (or only in [pkg]). */
+    fun clickLabel(label: String, pkg: String? = null): Boolean {
+        val ws = runCatching { windows }.getOrDefault(emptyList())
+        val roots = ws.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.mapNotNull { it.root } + listOfNotNull(rootInActiveWindow)
+        for (r in roots) {
+            if (pkg != null && r.packageName?.toString() != pkg) continue
+            val n = NodeFinder.find(r, listOf(label)) ?: continue
+            val c = NodeFinder.clickable(n) ?: continue
+            if (!c.isEnabled) return false
+            return c.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+        return false
+    }
 
     fun recheck() = schedule(0)
 

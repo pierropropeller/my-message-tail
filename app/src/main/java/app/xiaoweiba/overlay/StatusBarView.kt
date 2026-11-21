@@ -41,10 +41,13 @@ class StatusBarView(context: Context) : FrameLayout(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private var colors: BarColors? = null
-    private var outline = BarOutline.SHADOW
+    private var style = BarStyle()
     private val radius = context.dp(18f)
     /** Room around the card for the shadow. */
-    val shadowPad = context.dpi(10)
+    var shadowPad = context.dpi(10)
+        private set
+    /** Almost no background: draw a halo behind the text so it stays readable. */
+    private val bare get() = style.bgAlpha < 0.15f
     private val rect = RectF()
 
     var minContentWidth = 0
@@ -73,7 +76,8 @@ class StatusBarView(context: Context) : FrameLayout(context) {
     fun bind(s: Snapshot, g: GlobalCfg, style: BarStyle, marker: Marker?) {
         val c = barColors(context, style)
         colors = c
-        outline = style.outline
+        this.style = style
+        shadowPad = if (style.shadow) context.dpi((style.shadowBlurDp / 2 + style.shadowDyDp).coerceIn(6, 26)) else context.dpi(6)
         val padH = context.dpi(14); val padV = context.dpi(10)
         setPadding(shadowPad + padH, shadowPad + padV, shadowPad + padH, shadowPad + padV + context.dpi(4))
         content.removeAllViews()
@@ -104,7 +108,8 @@ class StatusBarView(context: Context) : FrameLayout(context) {
         }
         val sky = if (Field.SKY in shown) Format.skySymbol(s, g) else null
         val temp = if (Field.TEMP in shown) Format.temp(s, g) else null
-        val warnText = if (Field.WARNING in shown) (s.weather?.let { w ->
+        val sw = Format.shownWeather(s, g)
+        val warnText = if (Field.WARNING in shown) (sw?.let { w ->
             when (val i = Weather.icon(w, Format.nowMinutes())) {
                 WeatherIcon.BlackRain -> "黑雨"; WeatherIcon.RedRain -> "紅雨"; WeatherIcon.AmberRain -> "黃雨"
                 is WeatherIcon.Typhoon -> i.signal; is WeatherIcon.OtherWarning -> i.short
@@ -112,13 +117,13 @@ class StatusBarView(context: Context) : FrameLayout(context) {
             }
         }) else null
         if (sky != null || temp != null || warnText != null) {
-            val wi = Weather.icon(s.weather, Format.nowMinutes())
+            val wi = Weather.icon(sw, Format.nowMinutes())
             if (warnText != null) row1.addView(weatherIcon(wi, c.dark))
             if (warnText != null && wi !is WeatherIcon.Typhoon) row1.addView(text(warnText, size1, textColor, bold = true))
             if (sky != null) row1.addView(text(sky, size1, textColor))
             if (temp != null) row1.addView(text(temp, size1, textColor, bold = true))
             minW[0] += context.dpi(24) + measure((sky ?: "") + (temp ?: "24°"), size1)
-            if (Field.WARNING in shown && Weather.stopWork(s.weather)) row1.addView(tag("停工"))
+            if (Field.WARNING in shown && Weather.stopWork(sw)) row1.addView(tag("停工"))
         }
 
         val row2 = row()
@@ -166,7 +171,7 @@ class StatusBarView(context: Context) : FrameLayout(context) {
             if (bold) typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            if (outline == BarOutline.TRANSPARENT) setShadowLayer(context.dp(3f), 0f, 0f, if (colors?.dark == true) Color.argb(160, 0, 0, 0) else Color.argb(160, 255, 255, 255))
+            if (bare) setShadowLayer(context.dp(3f), 0f, 0f, if (colors?.dark == true) Color.argb(160, 0, 0, 0) else Color.argb(160, 255, 255, 255))
             layoutParams = LinearLayout.LayoutParams(
                 if (flexible) 0 else LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, if (flexible) 1f else 0f,
@@ -233,12 +238,22 @@ class StatusBarView(context: Context) : FrameLayout(context) {
 
     override fun onDraw(canvas: Canvas) {
         val c = colors ?: return
-        if (outline == BarOutline.TRANSPARENT) return
+        val s = style
         rect.set(shadowPad.toFloat(), shadowPad.toFloat(), (width - shadowPad).toFloat(), height - shadowPad - context.dp(4f))
+        if (s.shadow && s.shadowAlpha > 0f) {
+            // Shadow from an opaque shape, then cleared inside so a see-through background stays see-through.
+            val sc = Color.argb((s.shadowAlpha.coerceIn(0f, 1f) * 255).toInt(), Color.red(s.shadowColor), Color.green(s.shadowColor), Color.blue(s.shadowColor))
+            paint.color = Color.BLACK
+            paint.setShadowLayer(context.dp(s.shadowBlurDp / 2f).coerceAtLeast(0.1f), 0f, context.dp(s.shadowDyDp.toFloat()), sc)
+            canvas.drawRoundRect(rect, radius, radius, paint)
+            paint.clearShadowLayer()
+            paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+            canvas.drawRoundRect(rect, radius, radius, paint)
+            paint.xfermode = null
+        }
+        if (bare) return
         paint.color = c.bg
-        paint.setShadowLayer(context.dp(8f), 0f, context.dp(3f), c.shadow)
         canvas.drawRoundRect(rect, radius, radius, paint)
-        paint.clearShadowLayer()
         c.border?.let {
             borderPaint.color = it
             borderPaint.strokeWidth = context.dp(1f)

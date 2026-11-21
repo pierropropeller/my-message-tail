@@ -63,6 +63,9 @@ fun Router(s: Screen) {
         Screen.DsMusic -> DsMusicScreen()
         Screen.DsBattery -> DsBatteryScreen()
         Screen.DsLastApp -> DsLastAppScreen()
+        Screen.Routine -> RoutineScreen()
+        Screen.WeatherNotify -> WeatherNotifyScreen()
+        is Screen.ProxyAuto -> ProxyAutoScreen(s.pkg)
         Screen.Format -> FormatScreen()
         Screen.Permissions -> PermissionsScreen()
     }

@@ -112,7 +112,7 @@ private fun PrefixSection(f: Field) {
 
 /** "目前結果 / 立即取得" block shared by every data source page. */
 @Composable
-private fun NowResult(text: (GlobalCfg, Snapshot) -> String?) {
+fun NowResult(text: (GlobalCfg, Snapshot) -> String?) {
     val scope = rememberCoroutineScope()
     val state by Store.state.collectAsState()
     val snap by DataHub.snapshot.collectAsState()
@@ -136,7 +136,7 @@ fun NeedPermission(title: String, granted: Boolean, onGrant: () -> Unit) {
 }
 
 @Composable
-private fun SmallInput(value: String, width: Int, keyboard: KeyboardType = KeyboardType.Text, onChange: (String) -> Unit) {
+fun SmallInput(value: String, width: Int, keyboard: KeyboardType = KeyboardType.Text, onChange: (String) -> Unit) {
     var t by remember { mutableStateOf(value) }
     XTextField(t, { v -> t = v; onChange(v) }, Modifier.width(width.dp), keyboard = keyboard)
 }
@@ -380,6 +380,10 @@ fun DsWeatherScreen() {
             LabeledRow("風球取消顯示多久") { Segmented(listOf(1 to "1 小時", 3 to "3 小時", 0 to "當天"), w.cancelHours) { v -> set { it.copy(cancelHours = v) } } }
             Div()
             LabeledRow("更新") { Segmented(listOf(15 to "15 分", 30 to "30 分", 60 to "1 小時"), w.refreshMin) { v -> set { it.copy(refreshMin = v) } } }
+            Div()
+            NavRow("推送通知", value = if (!w.notify.enabled) "關" else listOfNotNull("下雨".takeIf { w.notify.rainOn }, "天氣警告".takeIf { w.notify.warnOn }).joinToString("、").ifBlank { "開" }) {
+                nav.push(Screen.WeatherNotify)
+            }
         }
         NowResult { g, s ->
             if (s.weather == null) return@NowResult null
@@ -456,6 +460,10 @@ fun DsCalendarScreen() {
             ToggleRow("略過全天活動", c.skipAllDay) { v -> Store.global { it.copy(calendar = it.calendar.copy(skipAllDay = v)) } }
             Div()
             ToggleRow("重複活動只算一次", c.dedupe) { v -> Store.global { it.copy(calendar = it.calendar.copy(dedupe = v)) } }
+            Div()
+            val days = c.routine.days.sorted()
+            val dayText = if (days == listOf(1, 2, 3, 4, 5)) "一至五" else days.joinToString("") { "一二三四五六日"[it - 1].toString() }
+            NavRow("固定行程", value = if (c.routine.enabled) "$dayText・${c.routine.items.size} 項" else "關") { nav.push(Screen.Routine) }
         }
         PrefixSection(Field.CALENDAR)
         NowResult { g, s -> Format.sent(Field.CALENDAR, s, g) }

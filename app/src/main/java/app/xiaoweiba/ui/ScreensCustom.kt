@@ -70,7 +70,6 @@ import app.xiaoweiba.collect.MusicNow
 import app.xiaoweiba.collect.NetType
 import app.xiaoweiba.collect.Snapshot
 import app.xiaoweiba.collect.WeatherNow
-import app.xiaoweiba.data.BarOutline
 import app.xiaoweiba.data.BarStyle
 import app.xiaoweiba.data.BarTheme
 import app.xiaoweiba.data.ButtonBg
@@ -109,11 +108,11 @@ fun BarPreview(style: BarStyle) {
     val g by Store.state.collectAsState()
     val live by DataHub.snapshot.collectAsState()
     val snap = previewSnapshot(live)
-    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { StatusBarView(it) },
             update = { v -> v.widthFraction = style.width; v.bind(snap, g.global, style, null); v.requestLayout() },
-            modifier = Modifier.wrapContentWidth(Alignment.Start),
+            modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally),
         )
     }
 }
@@ -133,6 +132,7 @@ fun BarCustomScreen(pkg: String) {
     val app = state.app(pkg) ?: return
     val s = app.bar
     fun set(f: (BarStyle) -> BarStyle) = Store.app(pkg) { it.copy(bar = f(it.bar)) }
+    var shadowColorDialog by remember { mutableStateOf(false) }
     Page("狀態列", onBack = { nav.pop() }, subtitle = app.label, header = {
         Column { Text("即時預覽", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = C.ink2); BarPreview(s) }
     }) {
@@ -157,19 +157,28 @@ fun BarCustomScreen(pkg: String) {
             }
         }
         Section("外觀") {
-            LabeledRow("外框") {
-                Segmented(listOf(BarOutline.SHADOW to "陰影", BarOutline.TRANSPARENT to "透明"), s.outline) { v -> set { it.copy(outline = v) } }
-            }
-            if (s.outline == BarOutline.SHADOW) {
-                Div()
-                SliderRow("底色透明度", "${(s.bgAlpha * 100).roundToInt()}%", s.bgAlpha, 0.2f..1f) { v -> set { it.copy(bgAlpha = v) } }
-            }
+            SliderRow("底色透明度", "${(s.bgAlpha * 100).roundToInt()}%", s.bgAlpha, 0f..1f) { v -> set { it.copy(bgAlpha = v) } }
             Div()
             SliderRow("文字大小", "${s.textSp.roundToInt()} sp", s.textSp, 10f..18f, steps = 7) { v -> set { it.copy(textSp = v.roundToInt().toFloat()) } }
             Div()
             SliderRow("寬度", if (s.width >= 0.99f) "屏寬" else if (s.width <= 0.01f) "最窄" else "${(s.width * 100).roundToInt()}%", s.width, 0f..1f) { v -> set { it.copy(width = v) } }
         }
+        Section("陰影") {
+            ToggleRow("顯示陰影", s.shadow) { v -> set { it.copy(shadow = v) } }
+            if (s.shadow) {
+                SliderRow("模糊半徑", "${s.shadowBlurDp} dp", s.shadowBlurDp.toFloat(), 0f..32f) { v -> set { it.copy(shadowBlurDp = v.roundToInt()) } }
+                SliderRow("向下偏移", "${s.shadowDyDp} dp", s.shadowDyDp.toFloat(), 0f..16f) { v -> set { it.copy(shadowDyDp = v.roundToInt()) } }
+                Row(Modifier.fillMaxWidth().clickable { shadowColorDialog = true }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("陰影顏色", fontSize = 15.sp, color = C.ink, modifier = Modifier.weight(1f))
+                    Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(Color(s.shadowColor)).border(1.dp, C.border, RoundedCornerShape(6.dp)))
+                    Spacer(Modifier.width(8.dp))
+                    Text(hex(s.shadowColor), fontSize = 14.sp, color = C.ink2)
+                }
+                SliderRow("陰影透明度", "${(s.shadowAlpha * 100).roundToInt()}%", s.shadowAlpha, 0f..1f) { v -> set { it.copy(shadowAlpha = v) } }
+            }
+        }
     }
+    if (shadowColorDialog) ColorDialog(s.shadowColor, withAlpha = false, onDismiss = { shadowColorDialog = false }) { c -> set { it.copy(shadowColor = c) } }
 }
 
 // ---------------- Button customization (C2 / C3) ----------------

@@ -93,8 +93,14 @@ object Format {
     // ---------- warnings / rain ----------
     /** Ticked rules that are active now, in list order (top = highest priority). */
     fun activeRules(s: Snapshot, g: GlobalCfg): List<WarnRule> {
-        if (!g.weather.enabled) return emptyList()
-        val w = s.weather ?: return emptyList()
+        val codes = activeCodes(s, g)
+        return g.weather.rules().filter { it.on && it.code in codes }
+    }
+
+    /** Rule codes in force now (ticked or not), including CANCEL while the 風球取消 window lasts. */
+    fun activeCodes(s: Snapshot, g: GlobalCfg): Set<String> {
+        if (!g.weather.enabled) return emptySet()
+        val w = s.weather ?: return emptySet()
         val codes = w.warnings.map { Weather.ruleCode(it.code) }.toMutableSet()
         val cancel = w.cancelAt
         if (cancel != null && codes.none { it.startsWith("TC") }) {
@@ -102,12 +108,19 @@ object Format {
             val until = if (g.weather.cancelHours <= 0) endOfDay(cancel) else cancel + g.weather.cancelHours * 3600_000L
             if (now in cancel until until) codes += "CANCEL"
         }
-        return g.weather.rules().filter { it.on && it.code in codes }
+        return codes
     }
 
     private fun endOfDay(t: Long): Long = Calendar.getInstance().apply {
         timeInMillis = t; set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59)
     }.timeInMillis
+
+    /** Weather with only the ticked warnings left (unticked ones are ignored everywhere). */
+    fun shownWeather(s: Snapshot, g: GlobalCfg): WeatherNow? {
+        val w = s.weather ?: return null
+        val on = g.weather.rules().filter { it.on }.map { it.code }.toSet()
+        return w.copy(warnings = w.warnings.filter { Weather.ruleCode(it.code) in on })
+    }
 
     fun raining(s: Snapshot, g: GlobalCfg): Boolean =
         g.weather.enabled && g.weather.rainOn && (s.weather?.rainMm ?: 0.0) > 0.0

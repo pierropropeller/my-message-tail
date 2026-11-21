@@ -87,9 +87,91 @@ object CalendarSource {
         return out
     }
 
-    fun next(context: Context, cfg: CalendarCfg): EventNow? {
-        if (!context.has(Manifest.permission.READ_CALENDAR)) return null
+    data class Inst(val title: String, val begin: Long, val end: Long, val allDay: Boolean, val calId: Long)
+
+    private fun dayStart(offsetDays: Int = 0): Long = java.util.Calendar.getInstance().apply {
+        add(java.util.Calendar.DAY_OF_YEAR, offsetDays)
+        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    /** Every instance touching today, from all calendars (all-day ones included). */
+    fun todayAll(context: Context): List<Inst> {
+        if (!context.has(Manifest.permission.READ_CALENDAR)) return emptyList()
+        val from = dayStart(0); val to = dayStart(1)
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
+            .appendPath((from - 24 * 3600_000L).toString()).appendPath(to.toString()).build()
+        val proj = arrayOf(
+            CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END,
+            CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.CALENDAR_ID,
+        )
+        val out = mutableListOf<Inst>()
+        runCatching {
+            context.contentResolver.query(uri, proj, null, null, CalendarContract.Instances.BEGIN + " ASC")?.use { c ->
+                while (c.moveToNext()) {
+                    val allDay = c.getInt(3) == 1
+                    var b = c.getLong(1); var e = c.getLong(2)
+                    if (allDay) {
+                        // All-day instances are stored in UTC midnights.
+                        val off = java.util.TimeZone.getDefault().getOffset(b)
+                        b -= off; e -= off
+                    }
+                    if (e <= from || b >= to) continue
+                    out += Inst(c.getString(0) ?: "", b, e, allDay, c.getLong(4))
+                }
+            }
+        }
+        return out
+    }
+
+    private fun isHolidayCal(name: String) = name.contains("假期") || name.contains("假日") || name.contains("holiday", ignoreCase = true)
+
+    /** Why the 固定行程 is skipped today (keyword / warning name / 公眾假期), or null. */
+    fun routineSkip(context: Context, cfg: CalendarCfg, activeCodes: Set<String>, ruleName: (String) -> String): String? {
+        val r = cfg.routine
+        val today = todayAll(context)
+        val kw = r.keywords.filter { it.isNotBlank() }
+        today.forEach { i -> kw.firstOrNull { i.title.contains(it, ignoreCase = true) }?.let { return it } }
+        r.warnCodes.firstOrNull { it in activeCodes }?.let { return ruleName(it) }
+        if (r.holiday) {
+            val hol = calendars(context).filter { isHolidayCal(it.name) }.map { it.id }.toSet()
+            if (today.any { it.calId in hol }) return "公眾假期"
+        }
+        return null
+    }
+
+    fun weekday(): Int = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK).let { (it + 5) % 7 + 1 }
+
+    private fun parseHm(s: String): Int? {
+        val p = s.trim().split(':', '：')
+        if (p.size != 2) return null
+        val h = p[0].toIntOrNull() ?: return null; val m = p[1].toIntOrNull() ?: return null
+        if (h !in 0..23 || m !in 0..59) return null
+        return h * 60 + m
+    }
+
+    /** Today's 固定行程 as events (empty when off, not a chosen weekday, or skipped). */
+    fun routineToday(cfg: CalendarCfg, skip: String?): List<EventNow> {
+        val r = cfg.routine
+        if (!r.enabled || weekday() !in r.days || skip != null) return emptyList()
+        val start = dayStart(0)
+        return r.items.mapNotNull { it -> parseHm(it.time)?.let { m -> EventNow(it.name, start + m * 60_000L, start + m * 60_000L + 60_000L) } }
+            .sortedBy { it.begin }
+    }
+
+    data class Row(val begin: Long, val title: String, val routine: Boolean)
+
+    /** "今天" list on the 固定行程 page: routine + today's calendar events, by time. */
+    fun todayRows(context: Context, cfg: CalendarCfg, skip: String?): List<Row> {
+        val cal = todayAll(context).filter { !it.allDay && it.calId !in cfg.excluded }.map { Row(it.begin, it.title, false) }
+        val rt = routineToday(cfg, skip).map { Row(it.begin, it.title, true) }
+        return (cal + rt).distinctBy { it.title to it.begin }.sortedBy { it.begin }
+    }
+
+    fun next(context: Context, cfg: CalendarCfg, routine: List<EventNow> = emptyList()): EventNow? {
         val now = System.currentTimeMillis()
+        val fromRoutine = routine.filter { it.end > now }
+        if (!context.has(Manifest.permission.READ_CALENDAR)) return fromRoutine.firstOrNull()
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
             .appendPath((now - 24 * 3600_000L).toString())
             .appendPath((now + cfg.lookaheadH * 3600_000L).toString()).build()
@@ -110,7 +192,8 @@ object CalendarSource {
                 }
             }
         }
-        val list = if (cfg.dedupe) events.distinctBy { it.title to it.begin } else events
+        val merged = (events + fromRoutine).sortedBy { it.begin }
+        val list = if (cfg.dedupe) merged.distinctBy { it.title to it.begin } else merged
         return list.firstOrNull { it.begin <= now } ?: list.firstOrNull { it.begin > now }
     }
 }

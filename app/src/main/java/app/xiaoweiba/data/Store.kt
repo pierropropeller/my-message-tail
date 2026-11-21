@@ -53,7 +53,21 @@ object Migrate {
 
     fun run(raw: String): String {
         val root = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return raw
-        if (root.optInt("version", 1) >= 2) return raw
+        val v = root.optInt("version", 1)
+        if (v >= 3) return raw
+        if (v < 2) v2(root)
+        // v3: status bar 外框 → shadow controls (透明 = no background, no shadow)
+        root.optJSONArray("apps")?.let { apps ->
+            for (i in 0 until apps.length()) {
+                val b = apps.optJSONObject(i)?.optJSONObject("bar") ?: continue
+                if (b.optString("outline") == "TRANSPARENT") { b.put("shadow", false); b.put("bgAlpha", 0.0); b.put("outline", "SHADOW") }
+            }
+        }
+        root.put("version", 3)
+        return root.toString()
+    }
+
+    private fun v2(root: org.json.JSONObject) {
         val g = root.optJSONObject("global") ?: org.json.JSONObject().also { root.put("global", it) }
         // weather split into 氣溫 / 天氣
         g.optJSONObject("weather")?.let { w ->
@@ -83,7 +97,5 @@ object Migrate {
                 a.optJSONObject("bar")?.let { b -> mapFields(b.optJSONArray("fields"), false)?.let { b.put("fields", it) } }
             }
         }
-        root.put("version", 2)
-        return root.toString()
     }
 }

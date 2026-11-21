@@ -4,7 +4,7 @@ import android.net.Uri
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableIntStateOf
 
-enum class PickFor { TARGET, MUSIC, LAST_APP_EXCLUDE, MOCK_APP }
+enum class PickFor { TARGET, MUSIC, LAST_APP_EXCLUDE, MOCK_APP, PROXY_APP }
 enum class CropFor { BUTTON_BG, BUTTON_ICON }
 
 sealed class Screen {
@@ -32,6 +32,9 @@ sealed class Screen {
     data object DsLastApp : Screen()
     data object Format : Screen()
     data object Permissions : Screen()
+    data object Routine : Screen()
+    data object WeatherNotify : Screen()
+    data class ProxyAuto(val pkg: String) : Screen()
 }
 
 class Nav(start: Screen) {

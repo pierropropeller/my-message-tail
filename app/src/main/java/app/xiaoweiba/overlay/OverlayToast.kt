@@ -11,7 +11,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -34,8 +33,8 @@ class OverlayToast(private val context: Context, private val wm: WindowManager, 
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(context.dpi(12), context.dpi(10), context.dpi(12), context.dpi(10))
-            background = GradientDrawable().apply { cornerRadius = context.dp(14f); setColor(0xFF2B2A27.toInt()) }
+            setPadding(context.dpi(8), context.dpi(6), context.dpi(if (action != null) 6 else 14), context.dpi(6))
+            background = GradientDrawable().apply { cornerRadius = context.dp(20f); setColor(0xFF2B2A27.toInt()) }
             elevation = context.dp(6f)
         }
         kind.glyph?.let { g ->
@@ -43,24 +42,23 @@ class OverlayToast(private val context: Context, private val wm: WindowManager, 
                 text = g; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); gravity = Gravity.CENTER
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(kind.color) }
-            }, LinearLayout.LayoutParams(context.dpi(24), context.dpi(24)).apply { marginEnd = context.dpi(10) })
+            }, LinearLayout.LayoutParams(context.dpi(20), context.dpi(20)).apply { marginEnd = context.dpi(8) })
         }
         row.addView(TextView(context).apply {
-            text = message; setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            text = message; setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); maxLines = 1
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         if (action != null) {
-            row.addView(Button(context).apply {
-                text = action; isAllCaps = false; setTextColor(Color.WHITE)
+            row.addView(TextView(context).apply {
+                text = action; setTextColor(Color.WHITE); gravity = Gravity.CENTER; isClickable = true
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); typeface = Typeface.DEFAULT_BOLD
-                minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
-                setPadding(context.dpi(10), context.dpi(6), context.dpi(10), context.dpi(6))
-                background = GradientDrawable().apply { cornerRadius = context.dp(9f); setColor(Color.argb(41, 255, 255, 255)) }
+                setPadding(context.dpi(10), 0, context.dpi(10), 0)
+                background = GradientDrawable().apply { cornerRadius = context.dp(14f); setColor(Color.argb(41, 255, 255, 255)) }
                 setOnClickListener { dismiss(); onAction?.invoke() }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dpi(36)).apply { marginStart = context.dpi(8) })
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dpi(28)).apply { marginStart = context.dpi(8) })
         }
         val area = context.screenArea()
         val lp = WindowManager.LayoutParams(
-            area.width - context.dpi(24), WindowManager.LayoutParams.WRAP_CONTENT, type,
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply {
@@ -68,7 +66,7 @@ class OverlayToast(private val context: Context, private val wm: WindowManager, 
             y = area.bottom + context.dpi(20)
         }
         runCatching { wm.addView(row, lp); view = row }
-        handler.postDelayed(hide, if (action != null) 5000 else 2500)
+        handler.postDelayed(hide, if (action != null) 4000 else 1500)
     }
 
     /** Small pill for quick confirmations (lock / unlock): short text, gone after 1.2 s. */

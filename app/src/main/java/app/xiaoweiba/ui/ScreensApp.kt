@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.xiaoweiba.R
 import app.xiaoweiba.a11y.A11yState
+import app.xiaoweiba.collect.appLabel
 import app.xiaoweiba.data.CLAUDE_PKG
 import app.xiaoweiba.data.CheckTiming
 import app.xiaoweiba.data.ClaudeCfg
@@ -260,6 +261,8 @@ fun HealthProxyScreen(pkg: String) {
                 }
             }
             if (result.at > 0) { Div(); ResultLine(result.detail, if (result.level == Level.UNKNOWN) null else result.level == Level.OK) }
+            Div()
+            NavRow("沒連 VPN 時自動處理", value = if (cfg.auto.enabled) cfg.auto.appPkg?.let { ctx.appLabel(it) } ?: "開" else "關") { nav.push(Screen.ProxyAuto(pkg)) }
         }
         TimingSection(cfg.timing, cfg.intervalMin, state.app(pkg)?.label ?: "App",
             onInterval = { n -> Store.global { it.copy(proxy = it.proxy.copy(intervalMin = n)) } },

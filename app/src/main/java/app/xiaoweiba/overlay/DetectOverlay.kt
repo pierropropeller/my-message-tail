@@ -12,8 +12,13 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import app.xiaoweiba.a11y.A11yState
 import app.xiaoweiba.a11y.NodeFinder
 import app.xiaoweiba.data.Store
+
+const val SLOT_CONNECT = "connect"
+const val SLOT_STOP = "stop"
+const val SLOT_CONFIRM = "confirm"
 
 /** Detect test (C1d): a temporary "⌖ 偵測" pill; tapping it lists every button name on screen. */
 class DetectOverlay(
@@ -68,6 +73,9 @@ class DetectOverlay(
         val app = Store.current.app(pkg)
         val conv = app?.convLabels.orEmpty().map { it.lowercase() }
         val send = app?.sendKeyLabels.orEmpty().map { it.lowercase() }
+        val slot = A11yState.detectSlot.value
+        val auto = Store.current.global.proxy.auto
+        val picked = when (slot) { SLOT_CONNECT -> auto.connectLabel; SLOT_STOP -> auto.stopLabel; SLOT_CONFIRM -> auto.confirmLabel; else -> null }?.lowercase()
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -95,6 +103,21 @@ class DetectOverlay(
             val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
             texts.addView(label(r.label, 14f, ink, bold = true))
             row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+            if (slot != null) {
+                row.addView(if (r.label.lowercase() == picked) doneTag("✓ 已選") else smallButton("選這個", filled = true) {
+                    Store.global { g ->
+                        val a = g.proxy.auto
+                        g.copy(proxy = g.proxy.copy(auto = when (slot) {
+                            SLOT_CONNECT -> a.copy(connectLabel = r.label)
+                            SLOT_STOP -> a.copy(stopLabel = r.label)
+                            else -> a.copy(confirmLabel = r.label)
+                        }))
+                    }
+                    drawPanel()
+                })
+                list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dpi(8) })
+                return@forEach
+            }
             // Done states stay in place of the button, in green, so it's clear what happened.
             row.addView(if (known) doneTag("✓ 已在清單") else smallButton("加進辨識", filled = false) {
                 Store.app(pkg) { it.copy(convLabels = (it.convLabels + r.label).distinct()) }; drawPanel()

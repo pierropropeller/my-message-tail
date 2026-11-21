@@ -19,6 +19,8 @@ object A11yState {
     val anyForeground = MutableStateFlow<String?>(null)
     /** Package being set up with the detect-test flow (C1d), or null. */
     val detectPkg = MutableStateFlow<String?>(null)
+    /** When set, the detect panel picks one label for this 自動連 VPN slot instead of the send key. */
+    val detectSlot = MutableStateFlow<String?>(null)
 
     @Volatile var service: AutoSendService? = null
 

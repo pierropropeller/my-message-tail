@@ -83,8 +83,14 @@ data class Pos(val x: Float, val y: Float)
 data class BarStyle(
     val theme: BarTheme = BarTheme.SYSTEM,
     val lightBg: LightBg = LightBg.BEIGE,
+    /** Legacy (before shadow controls). Kept so old saves decode; migrated to [shadow]. */
     val outline: BarOutline = BarOutline.SHADOW,
     val bgAlpha: Float = 0.85f,
+    val shadow: Boolean = true,
+    val shadowBlurDp: Int = 18,
+    val shadowDyDp: Int = 6,
+    val shadowColor: Int = 0xFF000000.toInt(),
+    val shadowAlpha: Float = 0.28f,
     val textSp: Float = 13f,
     /** 0 = narrowest (each icon + 2 chars), 1 = screen width. */
     val width: Float = 1f,
@@ -177,6 +183,7 @@ data class WeatherCfg(
     /** How long the 風球取消 symbol stays. 0 = rest of the day. */
     val cancelHours: Int = 3,
     val refreshMin: Int = 30,
+    val notify: NotifyCfg = NotifyCfg(),
 ) {
     /** Saved rules plus any default code added in a later version. */
     fun rules(): List<WarnRule> = warnings + DEFAULT_WARNINGS.filter { d -> warnings.none { it.code == d.code } }
@@ -205,6 +212,28 @@ data class WeatherCfg(
         )
     }
 }
+
+@Serializable enum class QuietMode { SILENT, DROP, LATER }
+
+/** 天氣通知 (S2d). */
+@Serializable
+data class NotifyCfg(
+    val enabled: Boolean = false,
+    val rainOn: Boolean = true,
+    val rainTitle: String = "BRING UMBRELLA",
+    val rainBody: String = "☔ Rainfall detected by %time",
+    val warnOn: Boolean = true,
+    val warnTitle: String = "惡劣天氣警告",
+    val warnBody: String = "⚠ %warning detected by %time",
+    val codes: Set<String> = setOf("WRAINA", "WRAINR", "WRAINB", "TC3", "TC8", "TC9", "TC10", "CANCEL"),
+    /** true = once per rain / warning; false = every refresh. */
+    val once: Boolean = true,
+    val quietOn: Boolean = true,
+    /** minutes since midnight */
+    val quietFrom: Int = 0,
+    val quietTo: Int = 7 * 60,
+    val quietMode: QuietMode = QuietMode.SILENT,
+)
 
 @Serializable
 data class TempBand(val symbol: String, val name: String, /** null = "以下" (lowest band) */ val from: Double?)
@@ -255,6 +284,25 @@ data class CalendarCfg(
     val lookaheadH: Int = 12,
     val skipAllDay: Boolean = true,
     val dedupe: Boolean = true,
+    val routine: RoutineCfg = RoutineCfg(),
+)
+
+@Serializable
+data class RoutineItem(val time: String, val name: String)
+
+/** 固定行程 (S3a): fixed times on chosen weekdays, merged with calendar events. */
+@Serializable
+data class RoutineCfg(
+    val enabled: Boolean = false,
+    val items: List<RoutineItem> = listOf(
+        RoutineItem("09:00", "start"), RoutineItem("12:30", "lunch break"),
+        RoutineItem("14:15", "afternoon"), RoutineItem("18:00", "off"),
+    ),
+    /** 1 = Monday … 7 = Sunday */
+    val days: Set<Int> = setOf(1, 2, 3, 4, 5),
+    val keywords: List<String> = listOf("A.L", "M.C"),
+    val warnCodes: Set<String> = setOf("TC8", "TC9", "TC10", "WRAINB"),
+    val holiday: Boolean = true,
 )
 
 @Serializable
@@ -301,9 +349,28 @@ data class ProxyCfg(
     val testUrl: String = DEFAULT_TEST_URL,
     val timing: CheckTiming = CheckTiming.WITH_APP,
     val intervalMin: Int = 5,
+    val auto: VpnAutoCfg = VpnAutoCfg(),
 ) {
     companion object { const val DEFAULT_TEST_URL = "https://ipv4.icanhazip.com" }
 }
+
+/** 沒連 VPN 時自動處理 (C1e). */
+@Serializable
+data class VpnAutoCfg(
+    val enabled: Boolean = false,
+    /** ISO country codes where it is skipped. */
+    val skipRegions: List<String> = emptyList(),
+    val openApp: Boolean = true,
+    val appPkg: String? = null,
+    val clickConnect: Boolean = true,
+    val connectLabel: String = "Connect",
+    val waitVpn: Boolean = true,
+    val waitSec: Int = 10,
+    val forceStop: Boolean = true,
+    val stopLabel: String = "強制停止",
+    val confirmLabel: String = "確定",
+    val reopen: Boolean = true,
+)
 
 @Serializable
 data class ClaudeCfg(
@@ -353,7 +420,7 @@ data class GlobalCfg(
 
 @Serializable
 data class AppState(
-    val version: Int = 2,
+    val version: Int = 3,
     val global: GlobalCfg = GlobalCfg(),
     val apps: List<TargetApp> = emptyList(),
 ) {

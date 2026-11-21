@@ -84,7 +84,7 @@ object DataHub {
                 delay(Store.current.global.address.refreshMin.coerceAtLeast(1) * 60_000L)
             }
         }
-        jobs += scope.launch { loop(60_000) { if (screenOn()) refreshWeather(force = false) } }
+        jobs += scope.launch { loop(60_000) { if (screenOn() || Store.current.global.weather.notify.enabled) refreshWeather(force = false) } }
     }
 
     @Synchronized
@@ -255,7 +255,9 @@ object DataHub {
         if (cfg.enabled && (force || now - lastWarnAt > cfg.refreshMin.coerceIn(5, 15) * 60_000L)) {
             runCatching { Weather.fetchWarnings() }.onSuccess { w = w.copy(warnings = it.active, cancelAt = it.cancelAt); lastWarnAt = now }
         } else if (!cfg.enabled) w = w.copy(warnings = emptyList(), cancelAt = null)
+        val fresh = lastRainAt == now || lastWarnAt == now
         _snap.update { it.copy(weather = w.copy(updated = now)) }
+        runCatching { WeatherNotify.check(ctx, _snap.value, g, fresh) }
     }
 
     /** District used for rainfall right now ("跟著目前位置" resolves via the last address). */
@@ -264,8 +266,16 @@ object DataHub {
     // ---- calendar ----
     fun refreshCalendar() {
         val cfg = Store.current.global.calendar
-        val e = if (cfg.enabled) CalendarSource.next(ctx, cfg) else null
+        val e = if (cfg.enabled) CalendarSource.next(ctx, cfg, CalendarSource.routineToday(cfg, routineSkip())) else null
         _snap.update { it.copy(event = e) }
+    }
+
+    /** Why today's 固定行程 is skipped, or null. */
+    fun routineSkip(): String? {
+        val g = Store.current.global
+        if (!g.calendar.routine.enabled) return null
+        val codes = Format.activeCodes(_snap.value, g)
+        return CalendarSource.routineSkip(ctx, g.calendar, codes) { c -> g.weather.rules().firstOrNull { it.code == c }?.name ?: c }
     }
 
     // ---- music ----
