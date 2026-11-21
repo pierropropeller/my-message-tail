@@ -57,14 +57,28 @@ object NodeFinder {
                 val pick = when {
                     !desc.isNullOrEmpty() -> Labeled(desc, "desc", n)
                     !text.isNullOrEmpty() && text.length <= 40 -> Labeled(text, "text", n)
-                    !id.isNullOrEmpty() -> Labeled(id, "id", n)
-                    else -> null
+                    // Cards / list rows: the click target has no name itself, its children carry the text.
+                    else -> childText(n)?.let { Labeled(it, "text", n) } ?: id?.takeIf { it.isNotEmpty() }?.let { Labeled(it, "id", n) }
                 }
                 if (pick != null && pick.label.lowercase() !in out) out[pick.label.lowercase()] = pick
             }
             true
         }
         return out.values.toList()
+    }
+
+    /** First short text (or description) inside [n], e.g. "Stopped" on a status card. */
+    private fun childText(n: AccessibilityNodeInfo): String? {
+        var hit: String? = null
+        walk(n, limit = 60) { c ->
+            if (c !== n && c.isVisibleToUser && !c.isEditable) {
+                val t = c.text?.toString()?.trim()?.takeIf { it.isNotEmpty() && it.length <= 40 }
+                    ?: c.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() && it.length <= 40 }
+                if (t != null) { hit = t; return@walk false }
+            }
+            true
+        }
+        return hit
     }
 
     fun clickable(n: AccessibilityNodeInfo): AccessibilityNodeInfo? {
