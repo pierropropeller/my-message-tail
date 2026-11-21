@@ -2,12 +2,63 @@ package app.xiaoweiba.ui
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.material3.Text
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import app.xiaoweiba.data.Store
+import app.xiaoweiba.service.StatusService
+
+val LocalNav = staticCompositionLocalOf<Nav> { error("no nav") }
 
 class MainActivity : ComponentActivity() {
+    private var nav: Nav? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { Text("小尾巴") }
+        enableEdgeToEdge()
+        setContent {
+            val n = remember { Nav(if (Store.current.global.onboarded) Screen.Home else Screen.Onboarding(1)).also { nav = it } }
+            XTheme {
+                CompositionLocalProvider(LocalNav provides n) {
+                    BackHandler(enabled = n.stack.size > 1) { n.pop() }
+                    Router(n.top)
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        nav?.let { it.resumeTick.intValue++ }
+        StatusService.start(this)
+    }
+}
+
+@Composable
+fun Router(s: Screen) {
+    when (s) {
+        is Screen.Onboarding -> OnboardingScreen(s.step)
+        Screen.Home -> HomeScreen()
+        is Screen.PickApp -> PickAppScreen(s.forWhat)
+        is Screen.AppConfig -> AppConfigScreen(s.pkg)
+        is Screen.HealthProxy -> HealthProxyScreen(s.pkg)
+        is Screen.HealthClaude -> HealthClaudeScreen(s.pkg)
+        is Screen.DisplayPage -> DisplayPageScreen(s.pkg)
+        is Screen.BarCustom -> BarCustomScreen(s.pkg)
+        is Screen.ButtonCustom -> ButtonCustomScreen(s.pkg)
+        is Screen.Crop -> CropScreen(s.pkg, s.forWhat, s.uri)
+        Screen.DataSources -> DataSourcesScreen()
+        Screen.DsAddress -> DsAddressScreen()
+        Screen.DsWeather -> DsWeatherScreen()
+        Screen.DsCalendar -> DsCalendarScreen()
+        Screen.DsMusic -> DsMusicScreen()
+        Screen.DsBattery -> DsBatteryScreen()
+        Screen.DsLastApp -> DsLastAppScreen()
+        Screen.DsTemplate -> DsTemplateScreen()
+        Screen.Permissions -> PermissionsScreen()
     }
 }

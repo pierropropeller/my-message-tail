@@ -1,0 +1,295 @@
+package app.xiaoweiba.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
+import app.xiaoweiba.R
+import app.xiaoweiba.a11y.A11yState
+import app.xiaoweiba.collect.appLabel
+import app.xiaoweiba.data.CLAUDE_PKG
+import app.xiaoweiba.data.LastAppCfg
+import app.xiaoweiba.data.Store
+import app.xiaoweiba.data.newTargetApp
+import app.xiaoweiba.service.StatusService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Composable
+fun appIcon(pkg: String, sizePx: Int = 96): ImageBitmap? {
+    val ctx = LocalContext.current
+    val v by produceState<ImageBitmap?>(null, pkg) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(sizePx, sizePx).asImageBitmap() }.getOrNull()
+        }
+    }
+    return v
+}
+
+@Composable
+fun AppIcon(pkg: String, size: Int = 40) {
+    val img = appIcon(pkg)
+    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.27f).dp)).background(C.line), contentAlignment = Alignment.Center) {
+        if (img != null) Image(img, null, Modifier.size(size.dp))
+    }
+}
+
+// ---------------- Onboarding (O1–O4) ----------------
+@Composable
+fun OnboardingScreen(step: Int) {
+    val nav = LocalNav.current
+    val ctx = LocalContext.current
+    val tick by nav.resumeTick
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    Column(Modifier.fillMaxSize().background(C.bg).statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
+        when (step) {
+            1 -> {
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.size(96.dp).clip(RoundedCornerShape(21.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+                    Image(painterResource(R.drawable.ic_tail), null, Modifier.size(60.dp))
+                }
+                Spacer(Modifier.height(24.dp))
+                Text("嗨，我是小尾巴", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = C.ink)
+                Spacer(Modifier.height(12.dp))
+                Text("在 Claude 對話頁旁邊放一個狀態列和一顆按鈕，點一下就把現在的地點、天氣、音樂、行程貼上並送出。", fontSize = 15.sp, color = C.ink2, lineHeight = 22.sp)
+                Spacer(Modifier.weight(1f))
+                PrimaryButton("開始設定") { nav.replaceTop(Screen.Onboarding(2)) }
+            }
+            2 -> {
+                val on = remember(tick) { Perms.a11y(ctx) }
+                Spacer(Modifier.height(24.dp))
+                Steps(listOf("系統設定 → 應用程式 → 小尾巴", "右上角 ⋮ → 允許受限設定", "無障礙 → 小尾巴 → 開啟"))
+                Spacer(Modifier.height(24.dp))
+                Text("開啟無障礙服務", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = C.ink)
+                Spacer(Modifier.height(8.dp))
+                Text("用來偵測對話頁、顯示懸浮元素、貼上文字和按發送。Android 13 以上要先解除「受限設定」。", fontSize = 15.sp, color = C.ink2, lineHeight = 22.sp)
+                Spacer(Modifier.weight(1f))
+                if (on) {
+                    PrimaryButton("已開啟，下一步") { nav.replaceTop(Screen.Onboarding(3)) }
+                } else {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        SecondaryButton("1. 允許受限設定", Modifier.fillMaxWidth()) { Perms.openAppDetails(ctx) }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    PrimaryButton(if (Build.VERSION.SDK_INT >= 33) "2. 前往無障礙設定" else "前往設定") { Perms.openA11y(ctx) }
+                    Spacer(Modifier.height(8.dp))
+                    Text("稍後", color = C.ink2, fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterHorizontally).clickable { nav.replaceTop(Screen.Onboarding(3)) }.padding(12.dp))
+                }
+            }
+            else -> {
+                LaunchedEffect(Unit) {
+                    if (Build.VERSION.SDK_INT >= 33 && !Perms.postNotifications(ctx)) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                val claudeInstalled = remember { runCatching { ctx.packageManager.getPackageInfo(CLAUDE_PKG, 0); true }.getOrDefault(false) }
+                Spacer(Modifier.height(24.dp))
+                Text("好了，選第一個 App", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = C.ink)
+                Spacer(Modifier.height(8.dp))
+                Text("之後地點、行事曆等權限，等你開對應的資料來源時再問。", fontSize = 15.sp, color = C.ink2, lineHeight = 22.sp)
+                Spacer(Modifier.height(24.dp))
+                if (claudeInstalled) {
+                    Section(null) {
+                        NavRow("Claude", leading = { AppIcon(CLAUDE_PKG) }) {
+                            Store.addApp(newTargetApp(CLAUDE_PKG, ctx.appLabel(CLAUDE_PKG)))
+                            Store.global { it.copy(onboarded = true) }
+                            StatusService.start(ctx)
+                            nav.replaceAll(Screen.Home); nav.push(Screen.AppConfig(CLAUDE_PKG))
+                        }
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                SecondaryButton("選其他 App", Modifier.fillMaxWidth()) {
+                    Store.global { it.copy(onboarded = true) }
+                    nav.replaceAll(Screen.Home); nav.push(Screen.PickApp(PickFor.TARGET))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Steps(lines: List<String>) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        lines.forEachIndexed { i, s ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(24.dp).clip(CircleShape).background(C.accent), contentAlignment = Alignment.Center) {
+                    Text("${i + 1}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(s, fontSize = 15.sp, color = C.ink)
+            }
+        }
+    }
+}
+
+// ---------------- Home (C0) ----------------
+@Composable
+fun HomeScreen() {
+    val nav = LocalNav.current
+    val ctx = LocalContext.current
+    val state by Store.state.collectAsState()
+    val tick by nav.resumeTick
+    val a11yOn by A11yState.connected.collectAsState()
+    val a11ySetting = remember(tick, a11yOn) { Perms.a11y(ctx) }
+    val granted = remember(tick) { permCount(ctx) }
+    Page("小尾巴", onBack = null) {
+        if (!a11ySetting) {
+            Banner("無障礙服務被系統關掉了", "重新開啟", C.red, C.redBg) { nav.push(Screen.Onboarding(2)) }
+        }
+        Section("目標 app") {
+            state.apps.forEachIndexed { i, app ->
+                if (i > 0) Div()
+                NavRow(app.label, value = if (!app.active) "未啟用" else null, leading = { AppIcon(app.pkg, 44) }) { nav.push(Screen.AppConfig(app.pkg)) }
+            }
+            if (state.apps.isNotEmpty()) Div()
+            Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.PickApp(PickFor.TARGET)) }.padding(16.dp)) {
+                Text("＋ 新增目標 app", fontSize = 15.sp, color = C.accentInk, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Section(null) {
+            NavRow("資料來源", value = "7 項") { nav.push(Screen.DataSources) }
+            Div()
+            NavRow("權限狀態", value = "${granted.first} / ${granted.second}") { nav.push(Screen.Permissions) }
+        }
+    }
+}
+
+fun permCount(ctx: android.content.Context): Pair<Int, Int> {
+    val list = listOf(Perms.a11y(ctx), Perms.location(ctx), Perms.calendar(ctx), Perms.notificationAccess(ctx), Perms.usage(ctx))
+    return list.count { it } to list.size
+}
+
+// ---------------- App picker (A1) ----------------
+private data class Installed(val pkg: String, val label: String)
+
+@Composable
+fun PickAppScreen(forWhat: PickFor) {
+    val nav = LocalNav.current
+    val ctx = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    val apps by produceState(emptyList<Installed>()) {
+        value = withContext(Dispatchers.IO) {
+            val pm = ctx.packageManager
+            val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            pm.queryIntentActivities(i, PackageManager.MATCH_ALL).map { it.activityInfo.packageName }.distinct()
+                .filter { it != ctx.packageName }
+                .map { Installed(it, ctx.appLabel(it)) }.sortedBy { it.label.lowercase() }
+        }
+    }
+    val existing = Store.current.apps.map { it.pkg }.toSet()
+    val title = when (forWhat) { PickFor.TARGET -> "新增目標 App"; PickFor.MUSIC -> "手動加音樂 App"; PickFor.LAST_APP_EXCLUDE -> "不算這個 App" }
+    Page(title, onBack = { nav.pop() }) {
+        XTextField(query, { query = it })
+        val shown = apps.filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }
+            .filter { forWhat != PickFor.TARGET || it.pkg !in existing }
+        Section("已安裝") {
+            shown.forEachIndexed { idx, a ->
+                if (idx > 0) Div()
+                Row(Modifier.fillMaxWidth().clickable {
+                    when (forWhat) {
+                        PickFor.TARGET -> {
+                            Store.addApp(newTargetApp(a.pkg, a.label))
+                            nav.pop(); nav.push(Screen.AppConfig(a.pkg))
+                        }
+                        PickFor.MUSIC -> { Store.global { g -> g.copy(music = g.music.copy(apps = g.music.apps + (a.pkg to true))) }; nav.pop() }
+                        PickFor.LAST_APP_EXCLUDE -> { Store.global { g -> g.copy(lastApp = g.lastApp.copy(excluded = (g.lastApp.excluded + a.pkg).distinct())) }; nav.pop() }
+                    }
+                }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(a.pkg, 40)
+                    Spacer(Modifier.width(12.dp))
+                    Text(a.label, fontSize = 15.sp, color = C.ink)
+                }
+            }
+        }
+    }
+}
+
+// ---------------- Permissions (P) ----------------
+@Composable
+fun PermissionsScreen() {
+    val nav = LocalNav.current
+    val ctx = LocalContext.current
+    val tick by nav.resumeTick
+    var refresh by remember { mutableStateOf(0) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++ }
+    val k = tick + refresh
+    @Composable
+    fun row(title: String, ok: Boolean, onGo: () -> Unit) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = 15.sp, color = C.ink, modifier = Modifier.weight(1f))
+            if (ok) Text("已授權", fontSize = 13.sp, color = C.greenInk)
+            else Box(Modifier.clip(RoundedCornerShape(10.dp)).background(C.accent).clickable(onClick = onGo).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text("前往授權", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+    Page("權限狀態", onBack = { nav.pop() }) {
+        Section("必要") {
+            row("無障礙服務", remember(k) { Perms.a11y(ctx) }) { nav.push(Screen.Onboarding(2)) }
+        }
+        Section("看你開了哪些資料來源") {
+            row("位置（地址）", remember(k) { Perms.location(ctx) }) {
+                launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            }
+            Div()
+            row("行事曆", remember(k) { Perms.calendar(ctx) }) { launcher.launch(arrayOf(Manifest.permission.READ_CALENDAR)) }
+            Div()
+            row("通知存取（音樂）", remember(k) { Perms.notificationAccess(ctx) }) { Perms.openNotificationAccess(ctx) }
+            Div()
+            row("使用情況存取（最後使用 App）", remember(k) { Perms.usage(ctx) }) { Perms.openUsage(ctx) }
+        }
+        Section("其他") {
+            if (Build.VERSION.SDK_INT >= 33) {
+                row("通知（Health check 提醒）", remember(k) { Perms.postNotifications(ctx) }) { launcher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }
+                Div()
+            }
+            row("不限制電池用量", remember(k) { Perms.batteryUnrestricted(ctx) }) { Perms.openBattery(ctx) }
+        }
+    }
+}
+
+fun lastAppExcludeLabel(ctx: android.content.Context, token: String): String = when (token) {
+    LastAppCfg.LAUNCHER -> "桌面啟動器"
+    LastAppCfg.SYSTEM_UI -> "系統 UI"
+    else -> ctx.appLabel(token)
+}

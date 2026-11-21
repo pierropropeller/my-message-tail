@@ -49,6 +49,18 @@ class StatusBarView(context: Context) : FrameLayout(context) {
     var minContentWidth = 0
         private set
 
+    /** Used when measured with AT_MOST (settings preview): 0 = narrowest, 1 = full width. */
+    var widthFraction = 1f
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
+            val max = MeasureSpec.getSize(widthMeasureSpec)
+            val min = minContentWidth.coerceAtMost(max)
+            val target = (min + (max - min) * widthFraction.coerceIn(0f, 1f)).toInt()
+            super.onMeasure(MeasureSpec.makeMeasureSpec(target, MeasureSpec.EXACTLY), heightMeasureSpec)
+        } else super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     init {
         setWillNotDraw(false)
         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
