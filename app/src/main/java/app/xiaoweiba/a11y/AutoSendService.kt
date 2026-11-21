@@ -54,7 +54,8 @@ class AutoSendService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
-        if (pkg == packageName) return
+        // Our own overlay windows produce content events; ignore those, but not our activity opening.
+        if (pkg == packageName && event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             // Content changes elsewhere are noise; only the current target app matters.
             if (Store.current.app(pkg) == null && A11yState.foreground.value == null) return
@@ -94,7 +95,12 @@ class AutoSendService : AccessibilityService() {
     private fun evaluate() {
         val (pkg, root, ime) = scan()
         A11yState.imeHeight.value = ime
-        if (pkg == null || pkg == packageName) return
+        if (pkg == null) return
+        if (pkg == packageName) {
+            // Our settings screen is in front: hide overlays.
+            setState(null, page = false, conv = false, immediate = true)
+            return
+        }
         A11yState.anyForeground.value = pkg
         val app = Store.current.app(pkg)
         if (pkg != lastAppPkg && app == null) DataHub.refreshLastApp()
