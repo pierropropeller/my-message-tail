@@ -1,0 +1,246 @@
+package app.xiaoweiba.overlay
+
+import android.content.Intent
+import android.graphics.PixelFormat
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import app.xiaoweiba.a11y.A11yState
+import app.xiaoweiba.a11y.AutoSendService
+import app.xiaoweiba.a11y.SendResult
+import app.xiaoweiba.collect.DataHub
+import app.xiaoweiba.collect.Payload
+import app.xiaoweiba.data.DisplayMode
+import app.xiaoweiba.data.Pos
+import app.xiaoweiba.data.Store
+import app.xiaoweiba.data.TargetApp
+import app.xiaoweiba.health.Health
+import app.xiaoweiba.health.Marker
+import app.xiaoweiba.ui.MainActivity
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Owns every overlay window. Lives inside the accessibility service (TYPE_ACCESSIBILITY_OVERLAY). */
+class OverlayController(private val service: AutoSendService) {
+    private val ctx = service
+    private val wm = service.getSystemService(WindowManager::class.java)
+    private val type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+    private val toast = OverlayToast(ctx, wm, type)
+    private val jobs = mutableListOf<Job>()
+
+    private var bar: StatusBarView? = null
+    private var barParams: WindowManager.LayoutParams? = null
+    private var button: FloatButtonView? = null
+    private var buttonParams: WindowManager.LayoutParams? = null
+    private var buttonPkg: String? = null
+    private var detect: DetectOverlay? = null
+    private var busy = false
+
+    fun start() {
+        fun <T> watch(f: Flow<T>) { jobs += service.scope.launch { f.collect { render() } } }
+        watch(Store.state)
+        watch(A11yState.foreground)
+        watch(A11yState.pageOk)
+        watch(A11yState.imeHeight)
+        watch(A11yState.detectPkg)
+        watch(A11yState.anyForeground)
+        watch(DataHub.snapshot)
+        watch(Health.proxy)
+        watch(Health.claude)
+        jobs += service.scope.launch { while (isActive) { delay(30_000); render() } }
+    }
+
+    fun destroy() {
+        jobs.forEach { it.cancel() }
+        removeBar(); removeButton(); toast.dismiss(); detect?.dismiss(); detect = null
+    }
+
+    private fun currentApp(): TargetApp? = Store.current.app(A11yState.foreground.value)
+
+    private fun flags() = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+
+    private fun render() {
+        val app = currentApp()
+        val visible = app != null && A11yState.pageOk.value
+        val marker = Health.marker(app?.pkg)
+        if (visible && app!!.barOn) showBar(app, marker) else removeBar()
+        if (visible && app!!.buttonOn) showButton(app, marker) else removeButton()
+        renderDetect(app)
+    }
+
+    // ---------- status bar ----------
+    private fun showBar(app: TargetApp, marker: Marker?) {
+        val g = Store.current.global
+        val v = bar ?: StatusBarView(ctx).also { bar = it }
+        v.bind(DataHub.snapshot.value, g, app.bar, marker)
+        val area = ctx.screenArea()
+        val maxW = area.width - area.left - area.right - ctx.dpi(16) + v.shadowPad * 2
+        val minW = v.minContentWidth.coerceAtMost(maxW)
+        val w = (minW + (maxW - minW) * app.bar.width.coerceIn(0f, 1f)).toInt()
+        val p = barParams ?: WindowManager.LayoutParams(w, WindowManager.LayoutParams.WRAP_CONTENT, type, flags(), PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.START
+        }.also { barParams = it }
+        p.width = w
+        if (v.parent == null) {
+            val pos = g.barPos
+            v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            val h = v.measuredHeight
+            if (pos == null) {
+                p.x = (area.width - w) / 2
+                p.y = area.top + ctx.dpi(56) - v.shadowPad
+            } else {
+                p.x = (pos.x * (area.width - w)).toInt()
+                p.y = (pos.y * (area.height - h)).toInt()
+            }
+            clamp(p, w, h)
+            Drag(v, wm, p, locked = { Store.current.global.locked },
+                clamp = { clamp(it, v.width, v.height) },
+                onTap = { onBarTap() },
+                onLongPress = { toggleLock() },
+                onDragEnd = {
+                    val a = ctx.screenArea()
+                    Store.global { it.copy(barPos = Pos(p.x / (a.width - v.width).coerceAtLeast(1).toFloat(), p.y / (a.height - v.height).coerceAtLeast(1).toFloat())) }
+                })
+            runCatching { wm.addView(v, p) }
+        } else {
+            runCatching { wm.updateViewLayout(v, p) }
+        }
+    }
+
+    private fun removeBar() {
+        bar?.let { if (it.parent != null) runCatching { wm.removeView(it) } }
+        bar = null; barParams = null
+    }
+
+    private fun onBarTap() {
+        val app = currentApp() ?: return
+        // Only the bar is on: tapping it does the button's job (spec 6.1).
+        if (!app.buttonOn) send(app)
+    }
+
+    // ---------- button ----------
+    private fun showButton(app: TargetApp, marker: Marker?) {
+        if (buttonPkg != app.pkg) removeButton()
+        val v = button ?: FloatButtonView(ctx).also { button = it; buttonPkg = app.pkg }
+        v.bind(app.button, marker, a11yOff = false)
+        v.busy = busy
+        val size = v.totalSize
+        val area = ctx.screenArea()
+        val p = buttonParams ?: WindowManager.LayoutParams(size, size, type, flags(), PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.START
+        }.also { buttonParams = it }
+        p.width = size; p.height = size
+        val base = app.buttonPos?.let { Pair((it.x * (area.width - size)).toInt(), (it.y * (area.height - size)).toInt()) }
+            ?: Pair(area.width - area.right - size + v.pad - ctx.dpi(10), area.height - area.bottom - size - ctx.dpi(120))
+        if (v.parent == null || !draggingButton) {
+            p.x = base.first; p.y = base.second
+            // Keyboard up: lift the button above it, put it back when the keyboard closes.
+            val ime = A11yState.imeHeight.value
+            if (ime > 0) p.y = minOf(p.y, area.height - ime - size - ctx.dpi(4))
+            clamp(p, size, size)
+        }
+        if (v.parent == null) {
+            Drag(v, wm, p, locked = { Store.current.global.locked },
+                clamp = { draggingButton = true; clamp(it, size, size) },
+                onTap = { currentApp()?.let { send(it) } },
+                onLongPress = { toggleLock() },
+                onDragEnd = { draggingButton = false; snapAndSave(v, p) })
+            runCatching { wm.addView(v, p) }
+        } else runCatching { wm.updateViewLayout(v, p) }
+    }
+
+    private var draggingButton = false
+
+    private fun snapAndSave(v: FloatButtonView, p: WindowManager.LayoutParams) {
+        val area = ctx.screenArea()
+        val size = v.totalSize
+        val leftX = area.left - v.pad + ctx.dpi(10)
+        val rightX = area.width - area.right - size + v.pad - ctx.dpi(10)
+        p.x = if (p.x + size / 2 < area.width / 2) leftX else rightX
+        clamp(p, size, size)
+        runCatching { wm.updateViewLayout(v, p) }
+        val pkg = buttonPkg ?: return
+        val pos = Pos(p.x / (area.width - size).coerceAtLeast(1).toFloat(), p.y / (area.height - size).coerceAtLeast(1).toFloat())
+        Store.app(pkg) { it.copy(buttonPos = pos) }
+    }
+
+    private fun removeButton() {
+        button?.let { if (it.parent != null) runCatching { wm.removeView(it) } }
+        button = null; buttonParams = null; buttonPkg = null
+    }
+
+    private fun clamp(p: WindowManager.LayoutParams, w: Int, h: Int) {
+        val a = ctx.screenArea()
+        val slack = ctx.dpi(12)
+        p.x = p.x.coerceIn(a.left - slack, (a.width - a.right - w + slack).coerceAtLeast(a.left - slack))
+        p.y = p.y.coerceIn(a.top - slack, (a.height - a.bottom - h + slack).coerceAtLeast(a.top - slack))
+    }
+
+    private fun toggleLock() {
+        val g = Store.current.global
+        if (!g.lockGesture) return
+        Store.global { it.copy(locked = !it.locked) }
+        vibrate(20)
+        toast.show(ToastKind.PLAIN, if (!g.locked) "已鎖定" else "已解除鎖定")
+    }
+
+    // ---------- send ----------
+    fun send(app: TargetApp, skipHealth: Boolean = false) {
+        if (busy) return
+        if (!skipHealth) {
+            when (Health.marker(app.pkg)) {
+                Marker.PROXY -> { toast.show(ToastKind.ERROR, "Proxy 異常，這次可能發不出去", "仍然送出") { send(app, true) }; return }
+                Marker.CLAUDE -> { toast.show(ToastKind.WARN, "Claude 狀態異常，可能發不出去", "仍然送出") { send(app, true) }; return }
+                null -> {}
+            }
+        }
+        if (app.displayMode != DisplayMode.ALWAYS && app.convLabels.isNotEmpty() && !A11yState.conversation.value) {
+            toast.show(ToastKind.INFO, "先打開一個對話"); return
+        }
+        busy = true; button?.busy = true
+        service.scope.launch {
+            // F2-01: read fresh data (cached network values are reused within their refresh period).
+            withTimeoutOrNull(2500) { DataHub.refreshAll(forceNetwork = false) }
+            val g = Store.current.global
+            val text = Payload.build(g.template, DataHub.snapshot.value, g, app.sendFields)
+            val res = runCatching { service.send(app, text) }.getOrDefault(SendResult.PASTE_FAILED)
+            busy = false; button?.busy = false
+            when (res) {
+                SendResult.SENT -> { vibrate(30); toast.show(ToastKind.OK, "已送出") }
+                SendResult.PASTED -> { vibrate(30); toast.show(ToastKind.OK, "已貼上") }
+                SendResult.NO_SEND_KEY -> toast.show(ToastKind.WARN, "已貼上，但找不到發送鍵", "重新偵測") { A11yState.detectPkg.value = app.pkg }
+                SendResult.PASTE_FAILED -> toast.show(ToastKind.ERROR, "貼不上，已複製到剪貼簿")
+            }
+        }
+    }
+
+    private fun vibrate(ms: Long) {
+        val v = ctx.getSystemService(Vibrator::class.java) ?: return
+        runCatching { v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)) }
+    }
+
+    // ---------- detect test (C1d) ----------
+    private fun renderDetect(app: TargetApp?) {
+        val pkg = A11yState.detectPkg.value
+        // The detect target may not have any overlay enabled yet, so use the raw foreground app.
+        val fg = A11yState.anyForeground.value
+        if (pkg != null && (fg == pkg || app?.pkg == pkg)) {
+            val d = detect ?: DetectOverlay(ctx, wm, type, pkg,
+                scan = { service.scanButtons(pkg) },
+                onDone = {
+                    A11yState.detectPkg.value = null
+                    ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                    service.recheck()
+                }).also { detect = it }
+            d.showPill()
+        } else {
+            detect?.dismiss(); detect = null
+        }
+    }
+}

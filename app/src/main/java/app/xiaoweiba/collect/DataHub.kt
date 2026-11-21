@@ -1,0 +1,297 @@
+package app.xiaoweiba.collect
+
+import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.location.Location
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.media.MediaMetadata
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.content.ComponentName
+import app.xiaoweiba.data.AddressMode
+import app.xiaoweiba.data.Store
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * Collects phone status into one [Snapshot]. Started by the accessibility service and the
+ * foreground service (ref-counted). Pauses network work while the screen is off.
+ */
+@SuppressLint("StaticFieldLeak")
+object DataHub {
+    private lateinit var ctx: Context
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _snap = MutableStateFlow(Snapshot())
+    val snapshot: StateFlow<Snapshot> = _snap.asStateFlow()
+
+    private var users = 0
+    private val jobs = mutableListOf<Job>()
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
+    private var receiver: BroadcastReceiver? = null
+    private var sessionsListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
+    private val controllerCallbacks = mutableMapOf<MediaController, MediaController.Callback>()
+    private val main = Handler(Looper.getMainLooper())
+
+    @Volatile var currentTarget: String? = null
+        set(value) { field = value; refreshLastApp() }
+
+    // Nominatim cache: re-query only after moving 200 m, max 1 req/s.
+    private var lastGeoLoc: Location? = null
+    private var lastGeoAt = 0L
+    private var lastDisplayName: String? = null
+    private val geoMutex = Mutex()
+
+    private var lastMeteoAt = 0L
+    private var lastRainAt = 0L
+    private var lastWarnAt = 0L
+
+    fun init(context: Context) { ctx = context.applicationContext }
+
+    private fun screenOn(): Boolean = ctx.getSystemService(PowerManager::class.java)?.isInteractive ?: true
+
+    @Synchronized
+    fun start() {
+        users++
+        if (users > 1) return
+        registerNetwork()
+        registerReceivers()
+        registerMusic()
+        jobs += scope.launch { loop(60_000) { refreshCalendar(); refreshBattery() } }
+        jobs += scope.launch { loop(30_000) { refreshLastApp() } }
+        jobs += scope.launch {
+            while (isActive) {
+                if (screenOn()) runCatching { refreshLocation(force = false) }
+                delay(Store.current.global.address.refreshMin.coerceAtLeast(1) * 60_000L)
+            }
+        }
+        jobs += scope.launch { loop(60_000) { if (screenOn()) refreshWeather(force = false) } }
+    }
+
+    @Synchronized
+    fun stop() {
+        users = (users - 1).coerceAtLeast(0)
+        if (users > 0) return
+        jobs.forEach { it.cancel() }; jobs.clear()
+        netCallback?.let { runCatching { ctx.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+        netCallback = null
+        receiver?.let { runCatching { ctx.unregisterReceiver(it) } }
+        receiver = null
+        unregisterMusic()
+    }
+
+    private suspend fun loop(periodMs: Long, block: suspend () -> Unit) {
+        while (scope.isActive) {
+            runCatching { block() }
+            delay(periodMs)
+        }
+    }
+
+    /** Fetch everything now (used by "立即取得" and before sending). */
+    suspend fun refreshAll(forceNetwork: Boolean) {
+        refreshNetworkNow()
+        refreshBattery()
+        refreshMusic()
+        refreshCalendar()
+        refreshLastApp()
+        runCatching { refreshLocation(force = forceNetwork) }
+        runCatching { refreshWeather(force = forceNetwork) }
+    }
+
+    // ---- network ----
+    private fun registerNetwork() {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { setNet(typeOf(caps)) }
+            override fun onLost(network: Network) { refreshNetworkNow() }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb); netCallback = cb }
+        refreshNetworkNow()
+    }
+
+    private fun typeOf(caps: NetworkCapabilities?): NetType = when {
+        caps == null -> NetType.NONE
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetType.WIFI
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetType.MOBILE
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> NetType.MOBILE
+        else -> NetType.NONE
+    }
+
+    private fun refreshNetworkNow() {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return
+        setNet(typeOf(cm.getNetworkCapabilities(cm.activeNetwork)))
+    }
+
+    private fun setNet(t: NetType) {
+        val prev = _snap.value.net
+        _snap.update { it.copy(net = t) }
+        if (prev != NetType.MOBILE && t == NetType.MOBILE) scope.launch { runCatching { refreshLocation(force = false) } }
+    }
+
+    // ---- receivers (battery, screen) ----
+    private fun registerReceivers() {
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                when (i.action) {
+                    Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED -> refreshBattery()
+                    Intent.ACTION_SCREEN_ON -> scope.launch { refreshAll(forceNetwork = false) }
+                }
+            }
+        }
+        val f = IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED); addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED); addAction(Intent.ACTION_SCREEN_ON)
+        }
+        androidx.core.content.ContextCompat.registerReceiver(ctx, r, f, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        receiver = r
+        refreshBattery()
+    }
+
+    fun refreshBattery() {
+        val b = BatterySource.now(ctx)
+        _snap.update { it.copy(battery = if (Store.current.global.battery.enabled) b else null) }
+    }
+
+    // ---- location / address ----
+    suspend fun refreshLocation(force: Boolean) {
+        val g = Store.current.global
+        val needAddress = g.address.enabled && (g.address.mode == AddressMode.ALWAYS || _snap.value.net == NetType.MOBILE)
+        // Wi-Fi: don't take a new position (treated as home/office); weather uses the last one.
+        if (!needAddress && !force && _snap.value.lat != null) return
+        if (!needAddress && !force && !g.weather.enabled) return
+        val loc = LocationSource.current(ctx, maxAgeMs = 5 * 60_000L) ?: return
+        _snap.update { it.copy(lat = loc.latitude, lon = loc.longitude) }
+        if (!needAddress) return
+        geoMutex.withLock {
+            val prev = lastGeoLoc
+            val moved = prev == null || prev.distanceTo(loc) > 200f
+            if (!moved && !force && _snap.value.address != null) return
+            val wait = 1100 - (System.currentTimeMillis() - lastGeoAt)
+            if (wait > 0) delay(wait)
+            lastGeoAt = System.currentTimeMillis()
+            val res = runCatching { Geocode.reverse(g.address, loc.latitude, loc.longitude) }.getOrNull()
+            if (res != null) {
+                lastGeoLoc = loc
+                lastDisplayName = res.displayName
+                _snap.update { it.copy(address = res.formatted, addressStale = false) }
+            } else {
+                _snap.update { it.copy(addressStale = it.address != null) }
+            }
+        }
+    }
+
+    // ---- weather ----
+    suspend fun refreshWeather(force: Boolean) {
+        val cfg = Store.current.global.weather
+        if (!cfg.enabled) { _snap.update { it.copy(weather = null) }; return }
+        val now = System.currentTimeMillis()
+        var w = _snap.value.weather ?: WeatherNow()
+        if (force || now - lastMeteoAt > cfg.refreshMin * 60_000L || w.fahrenheit != cfg.fahrenheit) {
+            val lat = _snap.value.lat ?: 22.3193
+            val lon = _snap.value.lon ?: 114.1694
+            runCatching { Weather.fetchMeteo(cfg, lat, lon) }.onSuccess {
+                w = w.copy(temp = it.temp, sunrise = it.sunrise, sunset = it.sunset, fahrenheit = cfg.fahrenheit)
+                lastMeteoAt = now
+            }
+        }
+        if (cfg.rain && (force || now - lastRainAt > 10 * 60_000L)) {
+            val district = Weather.districtFromDisplayName(lastDisplayName) ?: cfg.district
+            runCatching { Weather.fetchRain(district) }.onSuccess { w = w.copy(rainMm = it); lastRainAt = now }
+        } else if (!cfg.rain) w = w.copy(rainMm = null)
+        if (cfg.warnings && (force || now - lastWarnAt > 5 * 60_000L)) {
+            runCatching { Weather.fetchWarnings() }.onSuccess { w = w.copy(warnings = it); lastWarnAt = now }
+        } else if (!cfg.warnings) w = w.copy(warnings = emptyList())
+        _snap.update { it.copy(weather = w.copy(updated = now)) }
+    }
+
+    // ---- calendar ----
+    fun refreshCalendar() {
+        val cfg = Store.current.global.calendar
+        val e = if (cfg.enabled) CalendarSource.next(ctx, cfg) else null
+        _snap.update { it.copy(event = e) }
+    }
+
+    // ---- music ----
+    private fun registerMusic() {
+        val msm = ctx.getSystemService(MediaSessionManager::class.java) ?: return
+        val l = MediaSessionManager.OnActiveSessionsChangedListener { musicChanged() }
+        runCatching {
+            msm.addOnActiveSessionsChangedListener(l, ComponentName(ctx, MediaListenerService::class.java), main)
+            sessionsListener = l
+        }
+        musicChanged()
+    }
+
+    private fun unregisterMusic() {
+        val msm = ctx.getSystemService(MediaSessionManager::class.java)
+        sessionsListener?.let { runCatching { msm?.removeOnActiveSessionsChangedListener(it) } }
+        sessionsListener = null
+        controllerCallbacks.forEach { (c, cb) -> runCatching { c.unregisterCallback(cb) } }
+        controllerCallbacks.clear()
+    }
+
+    fun musicChanged() {
+        if (!::ctx.isInitialized) return
+        main.post {
+            if (sessionsListener == null && users > 0) {
+                // Notification access may have just been granted.
+                val msm = ctx.getSystemService(MediaSessionManager::class.java)
+                val l = MediaSessionManager.OnActiveSessionsChangedListener { musicChanged() }
+                runCatching {
+                    msm?.addOnActiveSessionsChangedListener(l, ComponentName(ctx, MediaListenerService::class.java), main)
+                    sessionsListener = l
+                }
+            }
+            val list = MusicSource.controllers(ctx)
+            controllerCallbacks.keys.filter { k -> list.none { it.sessionToken == k.sessionToken } }.forEach { k ->
+                runCatching { k.unregisterCallback(controllerCallbacks.remove(k)!!) }
+            }
+            list.filter { c -> controllerCallbacks.keys.none { it.sessionToken == c.sessionToken } }.forEach { c ->
+                val cb = object : MediaController.Callback() {
+                    override fun onPlaybackStateChanged(state: PlaybackState?) { refreshMusic() }
+                    override fun onMetadataChanged(metadata: MediaMetadata?) { refreshMusic() }
+                }
+                runCatching { c.registerCallback(cb, main); controllerCallbacks[c] = cb }
+            }
+            refreshMusic()
+        }
+    }
+
+    fun refreshMusic() {
+        val cfg = Store.current.global.music
+        if (!cfg.enabled) { _snap.update { it.copy(music = null) }; return }
+        val m = MusicSource.now(ctx, cfg) { pkg ->
+            if (pkg !in Store.current.global.music.apps) {
+                Store.global { g -> g.copy(music = g.music.copy(apps = g.music.apps + (pkg to true))) }
+            }
+        }
+        _snap.update { it.copy(music = m) }
+    }
+
+    // ---- last used app ----
+    fun refreshLastApp() {
+        if (!::ctx.isInitialized) return
+        val cfg = Store.current.global.lastApp
+        val label = if (cfg.enabled) LastAppSource.lastPackage(ctx, cfg, currentTarget)?.let { ctx.appLabel(it) } else null
+        _snap.update { it.copy(lastApp = label) }
+    }
+}
