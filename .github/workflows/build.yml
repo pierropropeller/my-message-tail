@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -57,3 +60,31 @@ jobs:
         with:
           name: xiaoweiba-release-${{ github.run_number }}
           path: app/build/outputs/apk/release/*.apk
+
+      # Publish a GitHub Release with both APKs on every push to main,
+      # and whenever the workflow is started by hand (prerelease off other branches).
+      - name: Collect APKs for release
+        if: steps.keystore.outputs.present == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk "dist/xiaoweiba-0.1.${{ github.run_number }}-release.apk"
+          cp app/build/outputs/apk/debug/*.apk "dist/xiaoweiba-0.1.${{ github.run_number }}-debug.apk"
+          echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Publish GitHub Release
+        if: steps.keystore.outputs.present == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: 小尾巴 0.1.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.ref != 'refs/heads/main' }}
+          make_latest: ${{ github.ref == 'refs/heads/main' }}
+          body: |
+            Built from `${{ github.ref_name }}` @ ${{ env.SHORT_SHA }}.
+
+            - **xiaoweiba-0.1.${{ github.run_number }}-release.apk**: the one to install day to day.
+            - **xiaoweiba-0.1.${{ github.run_number }}-debug.apk**: debug build, installs side by side as a separate app.
+
+            Both are signed with fixed keys, so a newer build installs over the old one.
+          files: dist/*.apk
