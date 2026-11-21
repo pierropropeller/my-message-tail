@@ -2,19 +2,55 @@ package app.xiaoweiba.data
 
 import kotlinx.serialization.Serializable
 
-/** Every piece of status the app can collect. Order = order in chip lists. */
+/** Every piece of status that can be sent / shown. Order = order in chip lists. */
 @Serializable
-enum class Field(val label: String, val variable: String) {
-    TIME("時間", "{time}"),
-    LOCATION("位置", "{location}"),
-    TEMP("溫度", "{temp}"),
-    WEATHER("天氣圖標", "{weather}"),
-    RAIN("降雨／警告", "{rain}"),
-    SUN("日出日落", "{sun}"),
-    MUSIC("音樂", "{music}"),
-    CALENDAR("下個行程", "{calendar}"),
-    BATTERY("電量", "{battery}"),
-    LAST_APP("最後使用 App", "{lastapp}"),
+enum class Field(val label: String) {
+    TIME("時間"),
+    LOCATION("位置"),
+    TEMP("溫度"),
+    WARNING("天氣警告"),
+    SKY("天空"),
+    MUSIC("音樂"),
+    CALENDAR("行程"),
+    BATTERY("電量"),
+    LAST_APP("最後使用 App"),
+}
+
+/** What goes in front of a field when sending. */
+@Serializable enum class SymKind(val label: String) { SKY("天空"), DAYLIGHT("日照"), TEMP("氣溫"), WEATHER("天氣"), TEXT("固定文字"), NONE("不加") }
+
+/** Parts of the 天空 composite symbol, tried in order. */
+@Serializable enum class SkyPart(val label: String) { WARNING("天氣警告"), RAIN("下雨"), DAYLIGHT("日照") }
+
+@Serializable
+data class Prefix(val kind: SymKind = SymKind.TEXT, val text: String = "", val wifiText: String = "ᯤ")
+
+/** Send text format (spec R-06): lead + items joined by one separator. "BR" = line break. */
+@Serializable
+data class FormatCfg(
+    val lead: String = "\n\n— ",
+    val sep: String = " | ",
+    val items: List<String> = DEFAULT_ITEMS,
+    val sky: List<SkyPart> = listOf(SkyPart.WARNING, SkyPart.RAIN, SkyPart.DAYLIGHT),
+    val prefixes: Map<Field, Prefix> = emptyMap(),
+) {
+    fun prefix(f: Field): Prefix = prefixes[f] ?: DEFAULT_PREFIXES.getValue(f)
+
+    companion object {
+        const val BR = "BR"
+        val DEFAULT_ITEMS = listOf("TIME", "TEMP", "LOCATION", "BATTERY", "CALENDAR", "MUSIC", "LAST_APP", BR, "WARNING")
+        val DEFAULT_PREFIXES = mapOf(
+            Field.TIME to Prefix(SymKind.SKY, ".✦˙."),
+            Field.LOCATION to Prefix(SymKind.TEXT, "⚲", "ᯤ"),
+            Field.TEMP to Prefix(SymKind.TEMP, "☁"),
+            Field.WARNING to Prefix(SymKind.NONE, "⚠"),
+            Field.SKY to Prefix(SymKind.NONE, ""),
+            Field.MUSIC to Prefix(SymKind.TEXT, "♬"),
+            Field.CALENDAR to Prefix(SymKind.TEXT, "⏱"),
+            Field.BATTERY to Prefix(SymKind.TEXT, "⌁"),
+            Field.LAST_APP to Prefix(SymKind.TEXT, "last app: "),
+        )
+    }
 }
 
 @Serializable enum class DisplayMode { ALWAYS, CONVERSATION, CONTENT }
@@ -25,6 +61,19 @@ enum class Field(val label: String, val variable: String) {
 @Serializable enum class ButtonIcon { PLANE_OUTLINE, PLANE_FILLED, ARROW_UP, ARROW_RIGHT, HEART, CUSTOM }
 @Serializable enum class CheckTiming { WITH_APP, ALWAYS }
 @Serializable enum class AddressMode { ONLY_MOBILE, ALWAYS }
+@Serializable enum class MockMethod { SYSTEM, APP_NOTIFICATION }
+
+@Serializable
+data class MockCfg(
+    val enabled: Boolean = true,
+    val method: MockMethod = MockMethod.SYSTEM,
+    val appPkg: String = "",
+    val text: String = "??? (using fake GPS)",
+    val useLastReal: Boolean = true,
+)
+
+@Serializable
+data class WifiGroup(val name: String, val ssids: List<String> = emptyList())
 
 /** Position stored as fraction of screen width / height so rotation never pushes it off screen. */
 @Serializable
@@ -40,7 +89,7 @@ data class BarStyle(
     /** 0 = narrowest (each icon + 2 chars), 1 = screen width. */
     val width: Float = 1f,
     val fields: Set<Field> = setOf(
-        Field.LOCATION, Field.TEMP, Field.WEATHER, Field.RAIN, Field.MUSIC, Field.CALENDAR, Field.LAST_APP,
+        Field.LOCATION, Field.TEMP, Field.SKY, Field.WARNING, Field.MUSIC, Field.CALENDAR, Field.LAST_APP,
     ),
 )
 
@@ -64,6 +113,8 @@ data class ButtonStyle(
     val shadowDyDp: Int = 6,
     val shadowColor: Int = 0xFF000000.toInt(),
     val shadowAlpha: Float = 0.28f,
+    val snapEdge: Boolean = true,
+    val edgeDp: Int = 8,
 )
 
 @Serializable
@@ -72,7 +123,7 @@ data class TargetApp(
     val label: String,
     val barOn: Boolean = false,
     val buttonOn: Boolean = false,
-    val sendFields: Set<Field> = Field.entries.toSet() - Field.TIME - Field.SUN,
+    val sendFields: Set<Field> = Field.entries.toSet(),
     val sendKeyLabels: List<String> = emptyList(),
     val autoSend: Boolean = true,
     val displayMode: DisplayMode = DisplayMode.CONVERSATION,
@@ -90,10 +141,15 @@ data class AddressCfg(
     val enabled: Boolean = true,
     val url: String = DEFAULT_NOMINATIM,
     val segments: Int = 3,
-    val separator: String = " -",
+    val separator: String = " - ",
     val mode: AddressMode = AddressMode.ONLY_MOBILE,
     val fallback: String = "Outdoor",
     val refreshMin: Int = 5,
+    val mock: MockCfg = MockCfg(),
+    val wifiGroups: List<WifiGroup> = emptyList(),
+    /** Wi-Fi not in any group: show the SSID (true) or [wifiFallback]. */
+    val wifiShowSsid: Boolean = true,
+    val wifiFallback: String = "Wi-Fi",
 ) {
     companion object {
         const val DEFAULT_NOMINATIM = "https://nominatim.openstreetmap.org/reverse?format=json&lat=%lat&lon=%lon"
@@ -101,17 +157,88 @@ data class AddressCfg(
 }
 
 @Serializable
+data class WarnRule(val code: String, val symbol: String, val name: String, val on: Boolean)
+
+/** 天氣: HKO warnings + district rainfall. */
+@Serializable
 data class WeatherCfg(
+    val enabled: Boolean = true,
+    val warnings: List<WarnRule> = DEFAULT_WARNINGS,
+    val rainOn: Boolean = true,
+    val rainSymbol: String = "☂",
+    /** "" = follow current location. */
+    val district: String = "",
+    /** How long the 風球取消 symbol stays. 0 = rest of the day. */
+    val cancelHours: Int = 3,
+    val refreshMin: Int = 30,
+) {
+    /** Saved rules plus any default code added in a later version. */
+    fun rules(): List<WarnRule> = warnings + DEFAULT_WARNINGS.filter { d -> warnings.none { it.code == d.code } }
+
+    companion object {
+        val DEFAULT_WARNINGS = listOf(
+            WarnRule("WRAINA", "⛈🟡", "黃色暴雨警告", true),
+            WarnRule("WRAINR", "⛈🔴", "紅色暴雨警告", true),
+            WarnRule("WRAINB", "⛈⚫", "黑色暴雨警告", true),
+            WarnRule("TC1", "꩜➊", "一號戒備信號", true),
+            WarnRule("TC3", "꩜➌", "三號強風信號", true),
+            WarnRule("TC8", "꩜❽", "八號烈風或暴風信號", true),
+            WarnRule("TC9", "꩜➒", "九號烈風或暴風增強信號", true),
+            WarnRule("TC10", "꩜➓", "十號颶風信號", true),
+            WarnRule("CANCEL", "🌈", "風球取消", true),
+            WarnRule("WFIRER", "🔥", "紅色火災危險警告", false),
+            WarnRule("WFIREY", "🔥", "黃色火災危險警告", false),
+            WarnRule("WHOT", "🥵", "酷熱天氣警告", false),
+            WarnRule("WCOLD", "🥶", "寒冷天氣警告", false),
+            WarnRule("WTS", "⚡", "雷暴警告", false),
+            WarnRule("WMSGNL", "🌬", "強烈季候風信號", false),
+            WarnRule("WL", "⛰", "山泥傾瀉警告", false),
+            WarnRule("WFNTSA", "🌊", "新界北部水浸特別報告", false),
+            WarnRule("WFROST", "❄", "霜凍警告", false),
+            WarnRule("WTMW", "🌊", "海嘯警告", false),
+        )
+    }
+}
+
+@Serializable
+data class TempBand(val symbol: String, val name: String, /** null = "以下" (lowest band) */ val from: Double?)
+
+/** 氣溫: Open-Meteo current temperature. */
+@Serializable
+data class TempCfg(
     val enabled: Boolean = true,
     val url: String = DEFAULT_OPEN_METEO,
     val fahrenheit: Boolean = false,
-    val rain: Boolean = true,
-    val district: String = "油尖旺",
-    val warnings: Boolean = true,
+    val bands: List<TempBand> = DEFAULT_BANDS,
+    /** true = current location, false = fixed Hong Kong. */
+    val useLocation: Boolean = true,
     val refreshMin: Int = 30,
 ) {
     companion object {
         const val DEFAULT_OPEN_METEO = "https://api.open-meteo.com/v1/forecast"
+        val DEFAULT_BANDS = listOf(
+            TempBand("☃", "嚴寒", null),
+            TempBand("❆", "涼", 0.0),
+            TempBand("☁", "舒適", 15.0),
+            TempBand("♨", "溫暖", 24.0),
+            TempBand("☠", "酷熱", 32.0),
+        )
+    }
+}
+
+/** 日照: Open-Meteo daily sunrise / sunset split into 5 periods. */
+@Serializable
+data class DaylightCfg(
+    val enabled: Boolean = true,
+    val url: String = TempCfg.DEFAULT_OPEN_METEO,
+    /** 天亮前, 清晨, 白天, 黃昏, 夜晚 */
+    val symbols: List<String> = DEFAULT_SYMBOLS,
+    val morningH: Int = 2,
+    val eveningH: Int = 2,
+) {
+    companion object {
+        val DEFAULT_SYMBOLS = listOf("₊⁺⋆.˚", "☼", "☀", ".𖥔 ݁ ˖", "☾")
+        val NAMES = listOf("天亮前", "清晨", "白天", "黃昏", "夜晚")
     }
 }
 
@@ -139,6 +266,8 @@ data class BatteryCfg(
     val percentSign: Boolean = true,
     val chargingMark: Boolean = true,
     val chargingText: String = DEFAULT_CHARGING,
+    val showTemp: Boolean = true,
+    val tempJoin: String = " - ",
 ) {
     companion object { const val DEFAULT_CHARGING = "charging at " }
 }
@@ -176,28 +305,28 @@ data class ClaudeCfg(
 data class GlobalCfg(
     val onboarded: Boolean = false,
     val lockGesture: Boolean = true,
-    val locked: Boolean = false,
+    val barLocked: Boolean = false,
+    val buttonLocked: Boolean = false,
     val barPos: Pos? = null,
     val address: AddressCfg = AddressCfg(),
+    val daylight: DaylightCfg = DaylightCfg(),
+    val temp: TempCfg = TempCfg(),
     val weather: WeatherCfg = WeatherCfg(),
     val calendar: CalendarCfg = CalendarCfg(),
     val music: MusicCfg = MusicCfg(),
     val battery: BatteryCfg = BatteryCfg(),
     val lastApp: LastAppCfg = LastAppCfg(),
-    val template: String = DEFAULT_TEMPLATE,
+    val format: FormatCfg = FormatCfg(),
     val proxy: ProxyCfg = ProxyCfg(),
     val claude: ClaudeCfg = ClaudeCfg(),
 ) {
-    companion object {
-        const val DEFAULT_TEMPLATE = "[小尾巴] {time}\n📍 {location}\n{weather} {temp} {rain}\n♪ {music}\n📅 {calendar}\n🔋 {battery}\n↩ {lastapp}"
-    }
-
     /** Which fields have a configured data source. Unconfigured ones are greyed out everywhere. */
     fun available(f: Field): Boolean = when (f) {
         Field.TIME -> true
         Field.LOCATION -> address.enabled
-        Field.TEMP, Field.WEATHER, Field.SUN -> weather.enabled
-        Field.RAIN -> weather.enabled && (weather.rain || weather.warnings)
+        Field.TEMP -> temp.enabled
+        Field.WARNING -> weather.enabled
+        Field.SKY -> weather.enabled || daylight.enabled
         Field.MUSIC -> music.enabled
         Field.CALENDAR -> calendar.enabled
         Field.BATTERY -> battery.enabled
@@ -207,6 +336,7 @@ data class GlobalCfg(
 
 @Serializable
 data class AppState(
+    val version: Int = 2,
     val global: GlobalCfg = GlobalCfg(),
     val apps: List<TargetApp> = emptyList(),
 ) {
@@ -220,10 +350,9 @@ fun newTargetApp(pkg: String, label: String): TargetApp =
     if (pkg == CLAUDE_PKG) {
         TargetApp(
             pkg = pkg, label = label, barOn = true, buttonOn = true,
-            sendFields = Field.entries.toSet() - Field.TIME - Field.SUN,
             sendKeyLabels = listOf("Send"),
             convLabels = listOf("Send", "Start speech input", "Voice Mode"),
         )
     } else {
-        TargetApp(pkg = pkg, label = label, sendFields = Field.entries.toSet() - Field.SUN)
+        TargetApp(pkg = pkg, label = label)
     }

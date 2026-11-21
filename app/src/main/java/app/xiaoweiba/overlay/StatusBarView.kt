@@ -22,6 +22,7 @@ import app.xiaoweiba.collect.NetType
 import app.xiaoweiba.collect.Snapshot
 import app.xiaoweiba.collect.Weather
 import app.xiaoweiba.collect.WeatherIcon
+import app.xiaoweiba.collect.LocKind
 import app.xiaoweiba.data.BarOutline
 import app.xiaoweiba.data.BarStyle
 import app.xiaoweiba.data.Field
@@ -86,14 +87,14 @@ class StatusBarView(context: Context) : FrameLayout(context) {
         marker?.let { row1.addView(markerView(it)); minW[0] += context.dpi(24) }
         if (Field.TIME in shown) { row1.addView(text(Format.clock(), size1, textColor, bold = true)); minW[0] += measure("00:00", size1) + context.dpi(8) }
         if (Field.LOCATION in shown) {
-            val loc = Format.location(s, g)
-            val icon = when {
-                loc == "Wi-Fi" -> R.drawable.ic_wifi
-                s.net == NetType.NONE -> R.drawable.ic_wifi_off
+            val loc = Format.loc(s, g)
+            val icon = when (loc.kind) {
+                LocKind.WIFI -> R.drawable.ic_wifi
+                LocKind.OFFLINE -> R.drawable.ic_wifi_off
                 else -> R.drawable.ic_pin
             }
             row1.addView(icon(icon, 14, textColor))
-            row1.addView(text(loc, size1, if (s.addressStale && loc == s.address) c.text2 else textColor, flexible = true))
+            row1.addView(text(loc.text, size1, if (s.addressStale && loc.kind == LocKind.ADDRESS) c.text2 else textColor, flexible = true))
             minW[0] += context.dpi(20) + measure("彌敦", size1)
         }
         if (Field.BATTERY in shown) Format.battery(s, g)?.let {
@@ -101,9 +102,9 @@ class StatusBarView(context: Context) : FrameLayout(context) {
             row1.addView(text(it, size1, textColor))
             minW[0] += context.dpi(24) + measure("82", size1)
         }
-        val showIcon = Field.WEATHER in shown && s.weather != null
-        val temp = if (Field.TEMP in shown) Format.temp(s) else null
-        val warnText = if (Field.RAIN in shown) (s.weather?.let { w ->
+        val showIcon = Field.SKY in shown && s.weather != null
+        val temp = if (Field.TEMP in shown) Format.temp(s, g) else null
+        val warnText = if (Field.WARNING in shown) (s.weather?.let { w ->
             when (val i = Weather.icon(w, Format.nowMinutes())) {
                 WeatherIcon.BlackRain -> "黑雨"; WeatherIcon.RedRain -> "紅雨"; WeatherIcon.AmberRain -> "黃雨"
                 is WeatherIcon.Typhoon -> i.signal; is WeatherIcon.OtherWarning -> i.short
@@ -116,7 +117,7 @@ class StatusBarView(context: Context) : FrameLayout(context) {
             if (warnText != null && wi !is WeatherIcon.Typhoon) row1.addView(text(warnText, size1, textColor, bold = true))
             if (temp != null) row1.addView(text(temp, size1, textColor, bold = true))
             minW[0] += context.dpi(24) + measure(temp ?: "24°", size1)
-            if (Field.RAIN in shown) Weather.stopWork(s.weather)?.let { row1.addView(tag("停工")) }
+            if (Field.WARNING in shown && Weather.stopWork(s.weather)) row1.addView(tag("停工"))
         }
 
         val row2 = row()

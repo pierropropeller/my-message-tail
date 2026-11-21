@@ -4,6 +4,10 @@ enum class NetType { WIFI, MOBILE, NONE }
 
 data class Warning(val code: String, val short: String)
 
+/** Where the location slot's text came from. */
+enum class LocKind { ADDRESS, WIFI, FALLBACK, MOCK, OFFLINE }
+data class Loc(val text: String, val kind: LocKind)
+
 data class WeatherNow(
     val temp: Double? = null,
     val fahrenheit: Boolean = false,
@@ -12,6 +16,8 @@ data class WeatherNow(
     val sunset: Int? = null,
     val rainMm: Double? = null,
     val warnings: List<Warning> = emptyList(),
+    /** When a typhoon signal was last cancelled (ms), for the 風球取消 symbol. */
+    val cancelAt: Long? = null,
     val updated: Long = 0,
 )
 
@@ -19,11 +25,15 @@ data class MusicNow(val title: String, val artist: String?, val pkg: String, val
 
 data class EventNow(val title: String, val begin: Long, val end: Long)
 
-data class BatteryNow(val level: Int, val charging: Boolean)
+data class BatteryNow(val level: Int, val charging: Boolean, val tempC: Double? = null)
 
 data class Snapshot(
     val net: NetType = NetType.NONE,
-    val address: String? = null,
+    /** Raw Nominatim display_name; formatted with the current settings at read time. */
+    val displayName: String? = null,
+    val ssid: String? = null,
+    /** Current position is a mock location (fake GPS). */
+    val mock: Boolean = false,
     val addressStale: Boolean = false,
     val lat: Double? = null,
     val lon: Double? = null,

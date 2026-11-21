@@ -141,9 +141,19 @@ object DataHub {
         setNet(typeOf(cm.getNetworkCapabilities(cm.activeNetwork)))
     }
 
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    private fun readSsid(): String? {
+        val wm = ctx.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java) ?: return null
+        val raw = runCatching { wm.connectionInfo?.ssid }.getOrNull() ?: return null
+        val s = raw.removeSurrounding("\"")
+        return s.takeIf { it.isNotBlank() && it != "<unknown ssid>" && it != "0x" }
+    }
+
     private fun setNet(t: NetType) {
         val prev = _snap.value.net
-        _snap.update { it.copy(net = t) }
+        val ssid = if (t == NetType.WIFI) readSsid() else null
+        _snap.update { it.copy(net = t, ssid = ssid) }
         if (prev != NetType.MOBILE && t == NetType.MOBILE) scope.launch { runCatching { refreshLocation(force = false) } }
     }
 
@@ -172,56 +182,84 @@ object DataHub {
     }
 
     // ---- location / address ----
+    private fun isMock(loc: Location): Boolean {
+        val m = Store.current.global.address.mock
+        if (!m.enabled) return false
+        return when (m.method) {
+            app.xiaoweiba.data.MockMethod.SYSTEM ->
+                if (android.os.Build.VERSION.SDK_INT >= 31) loc.isMock else @Suppress("DEPRECATION") loc.isFromMockProvider
+            app.xiaoweiba.data.MockMethod.APP_NOTIFICATION -> MediaListenerService.hasNotification(m.appPkg)
+        }
+    }
+
     suspend fun refreshLocation(force: Boolean) {
         val g = Store.current.global
         val needAddress = g.address.enabled && (g.address.mode == AddressMode.ALWAYS || _snap.value.net == NetType.MOBILE)
+        val needWeather = g.temp.enabled || g.daylight.enabled || g.weather.enabled
         // Wi-Fi: don't take a new position (treated as home/office); weather uses the last one.
         if (!needAddress && !force && _snap.value.lat != null) return
-        if (!needAddress && !force && !g.weather.enabled) return
+        if (!needAddress && !force && !needWeather) return
         val loc = LocationSource.current(ctx, maxAgeMs = 5 * 60_000L) ?: return
-        _snap.update { it.copy(lat = loc.latitude, lon = loc.longitude) }
-        if (!needAddress) return
+        val mock = isMock(loc)
+        _snap.update {
+            if (mock && g.address.mock.useLastReal && it.lat != null) it.copy(mock = true)
+            else it.copy(lat = loc.latitude, lon = loc.longitude, mock = mock)
+        }
+        if (!needAddress || mock) return
         geoMutex.withLock {
             val prev = lastGeoLoc
             val moved = prev == null || prev.distanceTo(loc) > 200f
-            if (!moved && !force && _snap.value.address != null) return
+            if (!moved && !force && _snap.value.displayName != null) return
             val wait = 1100 - (System.currentTimeMillis() - lastGeoAt)
             if (wait > 0) delay(wait)
             lastGeoAt = System.currentTimeMillis()
-            val res = runCatching { Geocode.reverse(g.address, loc.latitude, loc.longitude) }.getOrNull()
-            if (res != null) {
+            val dn = runCatching { Geocode.reverse(g.address, loc.latitude, loc.longitude) }.getOrNull()
+            if (dn != null) {
                 lastGeoLoc = loc
-                lastDisplayName = res.displayName
-                _snap.update { it.copy(address = res.formatted, addressStale = false) }
+                lastDisplayName = dn
+                _snap.update { it.copy(displayName = dn, addressStale = false) }
             } else {
-                _snap.update { it.copy(addressStale = it.address != null) }
+                _snap.update { it.copy(addressStale = it.displayName != null) }
             }
         }
     }
 
-    // ---- weather ----
+    // ---- weather (氣溫, 日照, 天氣) ----
+    private val HK = 22.3193 to 114.1694
+
     suspend fun refreshWeather(force: Boolean) {
-        val cfg = Store.current.global.weather
-        if (!cfg.enabled) { _snap.update { it.copy(weather = null) }; return }
+        val g = Store.current.global
+        if (!g.temp.enabled && !g.daylight.enabled && !g.weather.enabled) { _snap.update { it.copy(weather = null) }; return }
         val now = System.currentTimeMillis()
         var w = _snap.value.weather ?: WeatherNow()
-        if (force || now - lastMeteoAt > cfg.refreshMin * 60_000L || w.fahrenheit != cfg.fahrenheit) {
-            val lat = _snap.value.lat ?: 22.3193
-            val lon = _snap.value.lon ?: 114.1694
-            runCatching { Weather.fetchMeteo(cfg, lat, lon) }.onSuccess {
-                w = w.copy(temp = it.temp, sunrise = it.sunrise, sunset = it.sunset, fahrenheit = cfg.fahrenheit)
-                lastMeteoAt = now
+        val here = (_snap.value.lat ?: HK.first) to (_snap.value.lon ?: HK.second)
+        val meteoDue = force || now - lastMeteoAt > g.temp.refreshMin.coerceAtLeast(10) * 60_000L || w.fahrenheit != g.temp.fahrenheit
+        if (meteoDue && (g.temp.enabled || g.daylight.enabled)) {
+            var ok = false
+            val tempAt = if (g.temp.useLocation) here else HK
+            if (g.temp.enabled) runCatching { Weather.fetchMeteo(g.temp.url, tempAt.first, tempAt.second, g.temp.fahrenheit) }.onSuccess {
+                w = w.copy(temp = it.temp, sunrise = it.sunrise, sunset = it.sunset, fahrenheit = g.temp.fahrenheit); ok = true
             }
+            val sameCall = g.temp.enabled && g.temp.url == g.daylight.url && tempAt == here
+            if (g.daylight.enabled && !sameCall) runCatching { Weather.fetchMeteo(g.daylight.url, here.first, here.second, false) }.onSuccess {
+                w = w.copy(sunrise = it.sunrise, sunset = it.sunset); ok = true
+            }
+            if (ok) lastMeteoAt = now
         }
-        if (cfg.rain && (force || now - lastRainAt > 10 * 60_000L)) {
-            val district = Weather.districtFromDisplayName(lastDisplayName) ?: cfg.district
+        if (!g.temp.enabled) w = w.copy(temp = null)
+        val cfg = g.weather
+        if (cfg.enabled && cfg.rainOn && (force || now - lastRainAt > 10 * 60_000L)) {
+            val district = cfg.district.ifBlank { Weather.districtFromDisplayName(lastDisplayName) ?: "油尖旺" }
             runCatching { Weather.fetchRain(district) }.onSuccess { w = w.copy(rainMm = it); lastRainAt = now }
-        } else if (!cfg.rain) w = w.copy(rainMm = null)
-        if (cfg.warnings && (force || now - lastWarnAt > 5 * 60_000L)) {
-            runCatching { Weather.fetchWarnings() }.onSuccess { w = w.copy(warnings = it); lastWarnAt = now }
-        } else if (!cfg.warnings) w = w.copy(warnings = emptyList())
+        } else if (!cfg.enabled || !cfg.rainOn) w = w.copy(rainMm = null)
+        if (cfg.enabled && (force || now - lastWarnAt > cfg.refreshMin.coerceIn(5, 15) * 60_000L)) {
+            runCatching { Weather.fetchWarnings() }.onSuccess { w = w.copy(warnings = it.active, cancelAt = it.cancelAt); lastWarnAt = now }
+        } else if (!cfg.enabled) w = w.copy(warnings = emptyList(), cancelAt = null)
         _snap.update { it.copy(weather = w.copy(updated = now)) }
     }
+
+    /** District used for rainfall right now ("跟著目前位置" resolves via the last address). */
+    fun currentDistrict(): String? = Weather.districtFromDisplayName(lastDisplayName ?: _snap.value.displayName)
 
     // ---- calendar ----
     fun refreshCalendar() {

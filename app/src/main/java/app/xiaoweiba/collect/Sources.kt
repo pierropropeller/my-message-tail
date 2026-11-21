@@ -59,10 +59,8 @@ object LocationSource {
 }
 
 object Geocode {
-    data class Result(val formatted: String, val displayName: String)
-
-    /** Nominatim reverse lookup. Caller enforces the 1 req/s + 200 m cache rule. */
-    fun reverse(cfg: AddressCfg, lat: Double, lon: Double): Result? {
+    /** Nominatim reverse lookup → display_name. Caller enforces the 1 req/s + 200 m cache rule. */
+    fun reverse(cfg: AddressCfg, lat: Double, lon: Double): String? {
         val base = cfg.url.ifBlank { AddressCfg.DEFAULT_NOMINATIM }
         val url = if (base.contains("%lat")) {
             base.replace("%lat", lat.toString()).replace("%lon", lon.toString())
@@ -70,9 +68,7 @@ object Geocode {
             base + (if (base.contains('?')) "&" else "?") + "lat=$lat&lon=$lon"
         }
         val j = JSONObject(Http.get(url))
-        val dn = j.optString("display_name").ifBlank { return null }
-        val segs = dn.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-        return Result(segs.take(cfg.segments.coerceIn(1, 6)).joinToString(cfg.separator), dn)
+        return j.optString("display_name").ifBlank { null }
     }
 }
 
@@ -151,7 +147,8 @@ object BatterySource {
         if (level < 0 || scale <= 0) return null
         val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-        return BatteryNow(level * 100 / scale, charging)
+        val t = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+        return BatteryNow(level * 100 / scale, charging, if (t == Int.MIN_VALUE) null else t / 10.0)
     }
 }
 

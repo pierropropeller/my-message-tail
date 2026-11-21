@@ -69,8 +69,9 @@ fun appIcon(pkg: String, sizePx: Int = 96): ImageBitmap? {
 
 @Composable
 fun AppIcon(pkg: String, size: Int = 40) {
-    val img = appIcon(pkg)
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.27f).dp)).background(C.line), contentAlignment = Alignment.Center) {
+    // The system icon as-is (most launchers already give a round one), no frame behind it.
+    val img = appIcon(pkg, sizePx = 144)
+    Box(Modifier.size(size.dp), contentAlignment = Alignment.Center) {
         if (img != null) Image(img, null, Modifier.size(size.dp))
     }
 }
@@ -187,7 +188,9 @@ fun HomeScreen() {
             }
         }
         Section(null) {
-            NavRow("資料來源", value = "7 項") { nav.push(Screen.DataSources) }
+            NavRow("資料來源", value = "8 項") { nav.push(Screen.DataSources) }
+            Div()
+            NavRow("發送文字格式") { nav.push(Screen.Format) }
             Div()
             NavRow("權限狀態", value = "${granted.first} / ${granted.second}") { nav.push(Screen.Permissions) }
         }
@@ -217,7 +220,10 @@ fun PickAppScreen(forWhat: PickFor) {
         }
     }
     val existing = Store.current.apps.map { it.pkg }.toSet()
-    val title = when (forWhat) { PickFor.TARGET -> "新增目標 App"; PickFor.MUSIC -> "手動加音樂 App"; PickFor.LAST_APP_EXCLUDE -> "不算這個 App" }
+    val title = when (forWhat) {
+        PickFor.TARGET -> "新增目標 App"; PickFor.MUSIC -> "手動加音樂 App"
+        PickFor.LAST_APP_EXCLUDE -> "不算這個 App"; PickFor.MOCK_APP -> "模擬定位 App"
+    }
     Page(title, onBack = { nav.pop() }) {
         XTextField(query, { query = it })
         val shown = apps.filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }
@@ -233,6 +239,7 @@ fun PickAppScreen(forWhat: PickFor) {
                         }
                         PickFor.MUSIC -> { Store.global { g -> g.copy(music = g.music.copy(apps = g.music.apps + (a.pkg to true))) }; nav.pop() }
                         PickFor.LAST_APP_EXCLUDE -> { Store.global { g -> g.copy(lastApp = g.lastApp.copy(excluded = (g.lastApp.excluded + a.pkg).distinct())) }; nav.pop() }
+                        PickFor.MOCK_APP -> { Store.global { g -> g.copy(address = g.address.copy(mock = g.address.mock.copy(appPkg = a.pkg))) }; nav.pop() }
                     }
                 }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(a.pkg, 40)

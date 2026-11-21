@@ -20,7 +20,7 @@ object Store {
         prefs = context.getSharedPreferences("state", Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY, null)
         if (raw != null) {
-            runCatching { _state.value = json.decodeFromString(AppState.serializer(), raw) }
+            runCatching { _state.value = json.decodeFromString(AppState.serializer(), Migrate.run(raw)) }
         }
     }
 
@@ -45,4 +45,45 @@ object Store {
     fun removeApp(pkg: String) = update { s -> s.copy(apps = s.apps.filterNot { it.pkg == pkg }) }
 
     private const val KEY = "json"
+}
+
+/** Upgrades settings saved by older versions (v1 = first release) to the current shape. */
+object Migrate {
+    private val FIELD_MAP = mapOf("WEATHER" to "SKY", "RAIN" to "WARNING", "SUN" to "SKY")
+
+    fun run(raw: String): String {
+        val root = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return raw
+        if (root.optInt("version", 1) >= 2) return raw
+        val g = root.optJSONObject("global") ?: org.json.JSONObject().also { root.put("global", it) }
+        // weather split into 氣溫 / 天氣
+        g.optJSONObject("weather")?.let { w ->
+            val temp = org.json.JSONObject()
+            w.optString("url").takeIf { it.isNotBlank() }?.let { temp.put("url", it) }
+            if (w.has("fahrenheit")) temp.put("fahrenheit", w.optBoolean("fahrenheit"))
+            g.put("temp", temp)
+            val nw = org.json.JSONObject()
+            if (w.has("enabled")) nw.put("enabled", w.optBoolean("enabled"))
+            w.optString("district").takeIf { it.isNotBlank() }?.let { nw.put("district", it) }
+            g.put("weather", nw)
+        }
+        g.remove("template")
+        if (g.has("locked")) { val l = g.optBoolean("locked"); g.put("barLocked", l); g.put("buttonLocked", l); g.remove("locked") }
+        g.optJSONObject("address")?.let { a -> if (a.optString("separator") == " -") a.put("separator", " - ") }
+        fun mapFields(arr: org.json.JSONArray?, addTime: Boolean): org.json.JSONArray? {
+            arr ?: return null
+            val out = linkedSetOf<String>()
+            for (i in 0 until arr.length()) { val n = arr.optString(i); out += FIELD_MAP[n] ?: n }
+            if (addTime) out += "TIME"
+            return org.json.JSONArray(out.toList())
+        }
+        root.optJSONArray("apps")?.let { apps ->
+            for (i in 0 until apps.length()) {
+                val a = apps.optJSONObject(i) ?: continue
+                mapFields(a.optJSONArray("sendFields"), true)?.let { a.put("sendFields", it) }
+                a.optJSONObject("bar")?.let { b -> mapFields(b.optJSONArray("fields"), false)?.let { b.put("fields", it) } }
+            }
+        }
+        root.put("version", 2)
+        return root.toString()
+    }
 }

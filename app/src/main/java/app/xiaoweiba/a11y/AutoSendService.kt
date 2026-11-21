@@ -166,7 +166,8 @@ class AutoSendService : AccessibilityService() {
         var root = targetRoot(app.pkg)
         val input = NodeFinder.findEditable(root)
         val existing = input?.let { if (it.isShowingHintText) "" else it.text?.toString().orEmpty() }.orEmpty()
-        val toInsert = if (existing.isBlank()) payload else "\n" + payload
+        // The format's lead (default two line breaks + "— ") already separates it from what was typed.
+        val toInsert = payload
         cm?.setPrimaryClip(ClipData.newPlainText("小尾巴", payload))
         if (input == null) return SendResult.PASTE_FAILED
         input.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
@@ -181,14 +182,13 @@ class AutoSendService : AccessibilityService() {
         if (pasted) {
             input.refresh()
             val now = input.text?.toString().orEmpty()
-            pasted = now.contains(payload.lineSequence().firstOrNull().orEmpty())
+            pasted = now.contains(payload.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty())
         }
         if (!pasted) {
             pasted = input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, existing + toInsert)
             })
         }
-        // Leave the payload itself (not the leading newline) in the clipboard.
         cm?.setPrimaryClip(ClipData.newPlainText("小尾巴", payload))
         if (!pasted) return SendResult.PASTE_FAILED
         if (!app.autoSend) return SendResult.PASTED

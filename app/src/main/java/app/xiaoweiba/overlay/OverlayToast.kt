@@ -71,6 +71,27 @@ class OverlayToast(private val context: Context, private val wm: WindowManager, 
         handler.postDelayed(hide, if (action != null) 5000 else 2500)
     }
 
+    /** Small pill for quick confirmations (lock / unlock): short text, gone after 1.2 s. */
+    fun showMini(message: String) {
+        dismiss()
+        val tv = TextView(context).apply {
+            text = message; setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(context.dpi(14), context.dpi(7), context.dpi(14), context.dpi(7))
+            background = GradientDrawable().apply { cornerRadius = context.dp(16f); setColor(0xE62B2A27.toInt()) }
+        }
+        val area = context.screenArea()
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = area.bottom + context.dpi(24)
+        }
+        runCatching { wm.addView(tv, lp); view = tv }
+        handler.postDelayed(hide, 1200)
+    }
+
     fun dismiss() {
         handler.removeCallbacks(hide)
         view?.let { runCatching { wm.removeView(it) } }

@@ -53,12 +53,17 @@ fun Router(s: Screen) {
         is Screen.Crop -> CropScreen(s.pkg, s.forWhat, s.uri)
         Screen.DataSources -> DataSourcesScreen()
         Screen.DsAddress -> DsAddressScreen()
+        Screen.DsDaylight -> DsDaylightScreen()
+        Screen.DsTemp -> DsTempScreen()
         Screen.DsWeather -> DsWeatherScreen()
+        Screen.WifiMap -> WifiMapScreen()
+        is Screen.WifiPick -> WifiPickScreen(s.group)
+        is Screen.SymPick -> SymPickScreen(s.field)
         Screen.DsCalendar -> DsCalendarScreen()
         Screen.DsMusic -> DsMusicScreen()
         Screen.DsBattery -> DsBatteryScreen()
         Screen.DsLastApp -> DsLastAppScreen()
-        Screen.DsTemplate -> DsTemplateScreen()
+        Screen.Format -> FormatScreen()
         Screen.Permissions -> PermissionsScreen()
     }
 }

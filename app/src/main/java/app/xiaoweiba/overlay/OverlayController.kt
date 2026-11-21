@@ -99,10 +99,10 @@ class OverlayController(private val service: AutoSendService) {
                 p.y = (pos.y * (area.height - h)).toInt()
             }
             clamp(p, w, h)
-            Drag(v, wm, p, locked = { Store.current.global.locked },
+            Drag(v, wm, p, locked = { Store.current.global.barLocked },
                 clamp = { clamp(it, v.width, v.height) },
                 onTap = { onBarTap() },
-                onLongPress = { toggleLock() },
+                onLongPress = { toggleLock(bar = true) },
                 onDragEnd = {
                     val a = ctx.screenArea()
                     Store.global { it.copy(barPos = Pos(p.x / (a.width - v.width).coerceAtLeast(1).toFloat(), p.y / (a.height - v.height).coerceAtLeast(1).toFloat())) }
@@ -137,7 +137,7 @@ class OverlayController(private val service: AutoSendService) {
         }.also { buttonParams = it }
         p.width = size; p.height = size
         val base = app.buttonPos?.let { Pair((it.x * (area.width - size)).toInt(), (it.y * (area.height - size)).toInt()) }
-            ?: Pair(area.width - area.right - size + v.pad - ctx.dpi(10), area.height - area.bottom - size - ctx.dpi(120))
+            ?: Pair(area.width - area.right - size + v.pad - ctx.dpi(app.button.edgeDp), area.height - area.bottom - size - ctx.dpi(120))
         if (v.parent == null || !draggingButton) {
             p.x = base.first; p.y = base.second
             // Keyboard up: lift the button above it, put it back when the keyboard closes.
@@ -146,10 +146,10 @@ class OverlayController(private val service: AutoSendService) {
             clamp(p, size, size)
         }
         if (v.parent == null) {
-            Drag(v, wm, p, locked = { Store.current.global.locked },
+            Drag(v, wm, p, locked = { Store.current.global.buttonLocked },
                 clamp = { draggingButton = true; clamp(it, size, size) },
                 onTap = { currentApp()?.let { send(it) } },
-                onLongPress = { toggleLock() },
+                onLongPress = { toggleLock(bar = false) },
                 onDragEnd = { draggingButton = false; snapAndSave(v, p) })
             runCatching { wm.addView(v, p) }
         } else runCatching { wm.updateViewLayout(v, p) }
@@ -160,9 +160,13 @@ class OverlayController(private val service: AutoSendService) {
     private fun snapAndSave(v: FloatButtonView, p: WindowManager.LayoutParams) {
         val area = ctx.screenArea()
         val size = v.totalSize
-        val leftX = area.left - v.pad + ctx.dpi(10)
-        val rightX = area.width - area.right - size + v.pad - ctx.dpi(10)
-        p.x = if (p.x + size / 2 < area.width / 2) leftX else rightX
+        val style = buttonPkg?.let { Store.current.app(it) }?.button
+        if (style == null || style.snapEdge) {
+            val edge = ctx.dpi(style?.edgeDp ?: 8)
+            val leftX = area.left - v.pad + edge
+            val rightX = area.width - area.right - size + v.pad - edge
+            p.x = if (p.x + size / 2 < area.width / 2) leftX else rightX
+        }
         clamp(p, size, size)
         runCatching { wm.updateViewLayout(v, p) }
         val pkg = buttonPkg ?: return
@@ -182,12 +186,14 @@ class OverlayController(private val service: AutoSendService) {
         p.y = p.y.coerceIn(a.top - slack, (a.height - a.bottom - h + slack).coerceAtLeast(a.top - slack))
     }
 
-    private fun toggleLock() {
+    /** Each element locks on its own (long press the bar → only the bar). */
+    private fun toggleLock(bar: Boolean) {
         val g = Store.current.global
         if (!g.lockGesture) return
-        Store.global { it.copy(locked = !it.locked) }
+        val nowLocked = if (bar) !g.barLocked else !g.buttonLocked
+        Store.global { if (bar) it.copy(barLocked = nowLocked) else it.copy(buttonLocked = nowLocked) }
         vibrate(20)
-        toast.show(ToastKind.PLAIN, if (!g.locked) "已鎖定" else "已解除鎖定")
+        toast.showMini(if (nowLocked) "已鎖定" else "已解鎖")
     }
 
     // ---------- send ----------
@@ -208,7 +214,7 @@ class OverlayController(private val service: AutoSendService) {
             // F2-01: read fresh data (cached network values are reused within their refresh period).
             withTimeoutOrNull(2500) { DataHub.refreshAll(forceNetwork = false) }
             val g = Store.current.global
-            val text = Payload.build(g.template, DataHub.snapshot.value, g, app.sendFields)
+            val text = Payload.build(DataHub.snapshot.value, g, app.sendFields)
             val res = runCatching { service.send(app, text) }.getOrDefault(SendResult.PASTE_FAILED)
             busy = false; button?.busy = false
             when (res) {

@@ -86,17 +86,20 @@ import app.xiaoweiba.overlay.iconRes
 import java.io.File
 import kotlin.math.roundToInt
 
+const val SAMPLE_DISPLAY_NAME = "彌敦道, 旺角, 油尖旺區, 九龍, 香港"
+
 /** Live data where we have it, sample values elsewhere, so the preview always shows every field. */
 fun previewSnapshot(live: Snapshot): Snapshot {
     val now = System.currentTimeMillis()
     return Snapshot(
-        net = if (live.address != null || live.net == NetType.WIFI) live.net else NetType.MOBILE,
-        address = live.address ?: "彌敦道 -旺角 -油尖旺區",
+        net = if (live.displayName != null || live.net == NetType.WIFI) live.net else NetType.MOBILE,
+        displayName = live.displayName ?: SAMPLE_DISPLAY_NAME,
+        ssid = live.ssid, mock = live.mock,
         lat = live.lat, lon = live.lon,
-        weather = live.weather ?: WeatherNow(temp = 24.0, sunrise = 6 * 60 + 30, sunset = 17 * 60 + 42),
+        weather = live.weather ?: WeatherNow(temp = 24.0, sunrise = 6 * 60 + 30, sunset = 17 * 60 + 42, rainMm = 0.0),
         music = live.music ?: MusicNow("Lemon", "米津玄師", "", true),
         event = live.event ?: EventNow("牙醫覆診", now + 25 * 60_000L, now + 85 * 60_000L),
-        battery = live.battery ?: BatteryNow(82, false),
+        battery = live.battery ?: BatteryNow(82, false, 33.8),
         lastApp = live.lastApp ?: "Chrome",
     )
 }
@@ -276,6 +279,12 @@ fun ButtonCustomScreen(pkg: String) {
                     Text(hex(s.shadowColor), fontSize = 14.sp, color = C.ink2)
                 }
                 SliderRow("陰影透明度", "${(s.shadowAlpha * 100).roundToInt()}%", s.shadowAlpha, 0f..1f) { v -> set { it.copy(shadowAlpha = v) } }
+            }
+        }
+        Section("位置") {
+            ToggleRow("拖完自動貼邊", s.snapEdge) { v -> set { it.copy(snapEdge = v) } }
+            if (s.snapEdge) {
+                SliderRow("離邊距離", "${s.edgeDp} dp", s.edgeDp.toFloat(), 0f..48f) { v -> set { it.copy(edgeDp = v.roundToInt()) } }
             }
         }
     }

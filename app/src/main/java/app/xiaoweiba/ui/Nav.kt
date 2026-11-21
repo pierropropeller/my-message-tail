@@ -4,7 +4,7 @@ import android.net.Uri
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableIntStateOf
 
-enum class PickFor { TARGET, MUSIC, LAST_APP_EXCLUDE }
+enum class PickFor { TARGET, MUSIC, LAST_APP_EXCLUDE, MOCK_APP }
 enum class CropFor { BUTTON_BG, BUTTON_ICON }
 
 sealed class Screen {
@@ -20,12 +20,17 @@ sealed class Screen {
     data class Crop(val pkg: String, val forWhat: CropFor, val uri: Uri) : Screen()
     data object DataSources : Screen()
     data object DsAddress : Screen()
+    data object DsDaylight : Screen()
+    data object DsTemp : Screen()
     data object DsWeather : Screen()
+    data object WifiMap : Screen()
+    data class WifiPick(val group: Int) : Screen()
+    data class SymPick(val field: app.xiaoweiba.data.Field) : Screen()
     data object DsCalendar : Screen()
     data object DsMusic : Screen()
     data object DsBattery : Screen()
     data object DsLastApp : Screen()
-    data object DsTemplate : Screen()
+    data object Format : Screen()
     data object Permissions : Screen()
 }
 
