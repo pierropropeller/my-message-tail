@@ -52,6 +52,7 @@ import app.xiaoweiba.health.Health
 import app.xiaoweiba.health.Level
 import app.xiaoweiba.service.StatusService
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 fun displayModeLabel(m: DisplayMode) = when (m) {
     DisplayMode.ALWAYS -> "一直顯示"
@@ -164,6 +165,14 @@ fun AppConfigScreen(pkg: String) {
             NavRow("顯示頁面", value = displayModeLabel(app.displayMode)) { nav.push(Screen.DisplayPage(pkg)) }
             Div()
             ToggleRow("長按切換鎖定", g.lockGesture) { v -> Store.global { it.copy(lockGesture = v) } }
+            Div()
+            ToggleRow("發送時振動", g.vibrate) { v -> Store.global { it.copy(vibrate = v) } }
+            if (g.vibrate) {
+                Div()
+                SliderRow("振動強度", "${g.vibeStrength}%", g.vibeStrength.toFloat(), 10f..100f, steps = 8) { v ->
+                    Store.global { it.copy(vibeStrength = v.roundToInt()) }
+                }
+            }
         }
         Text("移除這個 App", color = C.red, fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterHorizontally).clickable { confirmRemove = true }.padding(12.dp))
     }

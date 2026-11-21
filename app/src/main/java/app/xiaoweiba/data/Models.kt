@@ -284,6 +284,10 @@ data class LastAppCfg(
     val excluded: List<String> = listOf(LAUNCHER, SYSTEM_UI, "com.google.android.inputmethod.latin"),
     /** Skip system apps (anything without a home-screen icon: photo picker, package installer…). */
     val skipSystem: Boolean = true,
+    /** Send each last app only once: hidden after it went out, back when it changes. */
+    val once: Boolean = true,
+    /** The last app label that was already sent. */
+    val sent: String? = null,
 ) {
     companion object {
         const val LAUNCHER = "@launcher"
@@ -317,6 +321,9 @@ data class GlobalCfg(
     val lockGesture: Boolean = true,
     val barLocked: Boolean = false,
     val buttonLocked: Boolean = false,
+    val vibrate: Boolean = true,
+    /** Vibration strength, 1–100 (%). */
+    val vibeStrength: Int = 50,
     val barPos: Pos? = null,
     val address: AddressCfg = AddressCfg(),
     val daylight: DaylightCfg = DaylightCfg(),

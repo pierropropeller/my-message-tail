@@ -534,7 +534,11 @@ fun DsLastAppScreen() {
     val l = state.global.lastApp
     Page("最後使用 App", onBack = { nav.pop() }) {
         NeedPermission("需要使用情況存取權", remember(tick) { Perms.usage(ctx) }) { Perms.openUsage(ctx) }
-        Section(null) { ToggleRow("啟用", l.enabled) { v -> Store.global { it.copy(lastApp = it.lastApp.copy(enabled = v)) } } }
+        Section(null) {
+            ToggleRow("啟用", l.enabled) { v -> Store.global { it.copy(lastApp = it.lastApp.copy(enabled = v)) } }
+            Div()
+            ToggleRow("發送過就不再發送", l.once) { v -> Store.global { it.copy(lastApp = it.lastApp.copy(once = v, sent = null)) }; DataHub.refreshLastApp() }
+        }
         Section("不算這些 App") {
             ToggleRow("所有系統 App", l.skipSystem) { v -> Store.global { it.copy(lastApp = it.lastApp.copy(skipSystem = v)) }; DataHub.refreshLastApp() }
             Div()

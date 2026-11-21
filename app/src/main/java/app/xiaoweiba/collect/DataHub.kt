@@ -329,7 +329,20 @@ object DataHub {
     fun refreshLastApp() {
         if (!::ctx.isInitialized) return
         val cfg = Store.current.global.lastApp
-        val label = if (cfg.enabled) LastAppSource.lastPackage(ctx, cfg, currentTarget)?.let { ctx.appLabel(it) } else null
-        _snap.update { it.copy(lastApp = label) }
+        val label = if (cfg.enabled) LastAppSource.lastPackage(ctx, cfg, currentTarget)
+            ?.let { pkg -> ctx.appLabel(pkg).takeIf { it != pkg } } else null
+        // A new last app replaces the one already sent.
+        if (label != null && cfg.sent != null && label != cfg.sent) {
+            Store.global { it.copy(lastApp = it.lastApp.copy(sent = null)) }
+        }
+        val shown = if (cfg.once && label != null && label == cfg.sent) null else label
+        _snap.update { it.copy(lastApp = shown) }
+    }
+
+    /** Remember the last app that just went out so it is not sent again. */
+    fun markLastAppSent(label: String) {
+        if (!Store.current.global.lastApp.once) return
+        Store.global { it.copy(lastApp = it.lastApp.copy(sent = label)) }
+        _snap.update { it.copy(lastApp = null) }
     }
 }

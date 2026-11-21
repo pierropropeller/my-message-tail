@@ -102,7 +102,7 @@ class StatusBarView(context: Context) : FrameLayout(context) {
             row1.addView(text(it, size1, textColor))
             minW[0] += context.dpi(24) + measure("82", size1)
         }
-        val showIcon = Field.SKY in shown && s.weather != null
+        val sky = if (Field.SKY in shown) Format.skySymbol(s, g) else null
         val temp = if (Field.TEMP in shown) Format.temp(s, g) else null
         val warnText = if (Field.WARNING in shown) (s.weather?.let { w ->
             when (val i = Weather.icon(w, Format.nowMinutes())) {
@@ -111,12 +111,13 @@ class StatusBarView(context: Context) : FrameLayout(context) {
                 else -> null
             }
         }) else null
-        if (showIcon || temp != null || warnText != null) {
+        if (sky != null || temp != null || warnText != null) {
             val wi = Weather.icon(s.weather, Format.nowMinutes())
-            if (showIcon || warnText != null) row1.addView(weatherIcon(wi, c.dark))
+            if (warnText != null) row1.addView(weatherIcon(wi, c.dark))
             if (warnText != null && wi !is WeatherIcon.Typhoon) row1.addView(text(warnText, size1, textColor, bold = true))
+            if (sky != null) row1.addView(text(sky, size1, textColor))
             if (temp != null) row1.addView(text(temp, size1, textColor, bold = true))
-            minW[0] += context.dpi(24) + measure(temp ?: "24°", size1)
+            minW[0] += context.dpi(24) + measure((sky ?: "") + (temp ?: "24°"), size1)
             if (Field.WARNING in shown && Weather.stopWork(s.weather)) row1.addView(tag("停工"))
         }
 

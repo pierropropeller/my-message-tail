@@ -13,6 +13,7 @@ import app.xiaoweiba.a11y.SendResult
 import app.xiaoweiba.collect.DataHub
 import app.xiaoweiba.collect.Payload
 import app.xiaoweiba.data.DisplayMode
+import app.xiaoweiba.data.Field
 import app.xiaoweiba.data.Pos
 import app.xiaoweiba.data.Store
 import app.xiaoweiba.data.TargetApp
@@ -230,12 +231,14 @@ class OverlayController(private val service: AutoSendService) {
             // F2-01: read fresh data (cached network values are reused within their refresh period).
             withTimeoutOrNull(2500) { DataHub.refreshAll(forceNetwork = false) }
             val g = Store.current.global
-            val text = Payload.build(DataHub.snapshot.value, g, app.sendFields)
+            val snap = DataHub.snapshot.value
+            val text = Payload.build(snap, g, app.sendFields)
+            val sentLastApp = snap.lastApp?.takeIf { Field.LAST_APP in app.sendFields && g.available(Field.LAST_APP) && text.contains(it) }
             val res = runCatching { service.send(app, text) }.getOrDefault(SendResult.PASTE_FAILED)
             busy = false; button?.busy = false
             when (res) {
-                SendResult.SENT -> { vibrate(30); toast.show(ToastKind.OK, "已送出") }
-                SendResult.PASTED -> { vibrate(30); toast.show(ToastKind.OK, "已貼上") }
+                SendResult.SENT -> { vibrate(30); sentLastApp?.let { DataHub.markLastAppSent(it) }; toast.show(ToastKind.OK, "已送出") }
+                SendResult.PASTED -> { vibrate(30); sentLastApp?.let { DataHub.markLastAppSent(it) }; toast.show(ToastKind.OK, "已貼上") }
                 SendResult.NO_SEND_KEY -> toast.show(ToastKind.WARN, "已貼上，但找不到發送鍵", "重新偵測") { A11yState.detectPkg.value = app.pkg }
                 SendResult.PASTE_FAILED -> toast.show(ToastKind.ERROR, "貼不上，已複製到剪貼簿")
             }
@@ -243,8 +246,13 @@ class OverlayController(private val service: AutoSendService) {
     }
 
     private fun vibrate(ms: Long) {
+        val g = Store.current.global
+        if (!g.vibrate) return
         val v = ctx.getSystemService(Vibrator::class.java) ?: return
-        runCatching { v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)) }
+        val amp = (g.vibeStrength.coerceIn(1, 100) * 255 / 100).coerceIn(1, 255)
+        // Without amplitude control, a stronger setting means a longer pulse.
+        val len = if (v.hasAmplitudeControl()) ms else (ms * g.vibeStrength.coerceIn(10, 100) / 50).coerceAtLeast(5)
+        runCatching { v.vibrate(VibrationEffect.createOneShot(len, if (v.hasAmplitudeControl()) amp else VibrationEffect.DEFAULT_AMPLITUDE)) }
     }
 
     // ---------- detect test (C1d) ----------
