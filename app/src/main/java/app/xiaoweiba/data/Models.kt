@@ -142,6 +142,11 @@ data class TargetApp(
     val buttonPos: Pos? = null,
     /** Proxy health check for this app. null = not set yet (follows the old shared switch). */
     val proxyOn: Boolean? = null,
+    /** 只發有變的: skip fields whose value was already sent today (resets at 00:00). */
+    val onlyChanged: Boolean = false,
+    val sentDay: String = "",
+    /** Field name → value last sent on [sentDay]. */
+    val sentValues: Map<String, String> = emptyMap(),
 ) {
     fun proxyCheck(g: GlobalCfg): Boolean = proxyOn ?: g.proxy.enabled
     val active: Boolean get() = barOn || buttonOn

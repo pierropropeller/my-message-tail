@@ -163,6 +163,8 @@ fun AppConfigScreen(pkg: String) {
             Div()
             ToggleRow("自動按發送", app.autoSend) { v -> Store.app(pkg) { it.copy(autoSend = v) } }
             Div()
+            ToggleRow("只發有變的", app.onlyChanged) { v -> Store.app(pkg) { it.copy(onlyChanged = v, sentDay = "", sentValues = emptyMap()) } }
+            Div()
             NavRow("顯示頁面", value = displayModeLabel(app.displayMode)) { nav.push(Screen.DisplayPage(pkg)) }
             Div()
             ToggleRow("長按切換鎖定", g.lockGesture) { v -> Store.global { it.copy(lockGesture = v) } }

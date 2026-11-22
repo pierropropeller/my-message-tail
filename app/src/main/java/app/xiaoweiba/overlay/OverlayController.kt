@@ -11,6 +11,7 @@ import app.xiaoweiba.a11y.A11yState
 import app.xiaoweiba.a11y.AutoSendService
 import app.xiaoweiba.a11y.SendResult
 import app.xiaoweiba.collect.DataHub
+import app.xiaoweiba.collect.Format
 import app.xiaoweiba.collect.Payload
 import app.xiaoweiba.data.DisplayMode
 import app.xiaoweiba.data.Field
@@ -232,10 +233,25 @@ class OverlayController(private val service: AutoSendService) {
             withTimeoutOrNull(2500) { DataHub.refreshAll(forceNetwork = false) }
             val g = Store.current.global
             val snap = DataHub.snapshot.value
-            val text = Payload.build(snap, g, app.sendFields)
+            val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            val cur = Store.current.app(app.pkg) ?: app
+            val now = app.sendFields.filter { g.available(it) }.associateWith { Format.value(it, snap, g) }
+            val fields = if (!cur.onlyChanged) app.sendFields else {
+                val prev = if (cur.sentDay == today) cur.sentValues else emptyMap()
+                // Time always differs, so it only goes out together with something that changed.
+                val changed = now.filter { (f, v) -> f != Field.TIME && v != null && v != prev[f.name] }.keys
+                if (changed.isEmpty()) emptySet() else changed + (if (Field.TIME in app.sendFields) setOf(Field.TIME) else emptySet())
+            }
+            val text = Payload.build(snap, g, fields)
             val sentLastApp = snap.lastApp?.takeIf { Field.LAST_APP in app.sendFields && g.available(Field.LAST_APP) && text.contains(it) }
             val res = runCatching { service.send(app, text) }.getOrDefault(SendResult.PASTE_FAILED)
             busy = false; button?.busy = false
+            if (cur.onlyChanged && (res == SendResult.SENT || res == SendResult.PASTED)) {
+                Store.app(app.pkg) { a ->
+                    val base = if (a.sentDay == today) a.sentValues else emptyMap()
+                    a.copy(sentDay = today, sentValues = base + now.filterValues { it != null }.map { (f, v) -> f.name to v!! })
+                }
+            }
             when (res) {
                 SendResult.SENT -> { vibrate(30); sentLastApp?.let { DataHub.markLastAppSent(it) }; toast.show(ToastKind.OK, "已送出") }
                 SendResult.PASTED -> { vibrate(30); sentLastApp?.let { DataHub.markLastAppSent(it) }; toast.show(ToastKind.OK, "已貼上") }

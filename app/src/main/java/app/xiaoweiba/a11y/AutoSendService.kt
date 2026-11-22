@@ -167,6 +167,8 @@ class AutoSendService : AccessibilityService() {
     suspend fun send(app: TargetApp, payload: String): SendResult {
         val cm = getSystemService(ClipboardManager::class.java)
         var root = targetRoot(app.pkg)
+        // Nothing new to add: just press send.
+        if (payload.isEmpty()) return if (app.autoSend) pressSend(app) else SendResult.PASTED
         val input = NodeFinder.findEditable(root)
         val existing = input?.let { if (it.isShowingHintText) "" else it.text?.toString().orEmpty() }.orEmpty()
         // The format's lead (default two line breaks + "— ") already separates it from what was typed.
@@ -195,9 +197,13 @@ class AutoSendService : AccessibilityService() {
         cm?.setPrimaryClip(ClipData.newPlainText("Autosign", payload))
         if (!pasted) return SendResult.PASTE_FAILED
         if (!app.autoSend) return SendResult.PASTED
+        return pressSend(app)
+    }
+
+    private suspend fun pressSend(app: TargetApp): SendResult {
         repeat(4) {
             delay(300)
-            root = targetRoot(app.pkg)
+            val root = targetRoot(app.pkg)
             val node = NodeFinder.find(root, app.sendKeyLabels)
             val target = node?.let { NodeFinder.clickable(it) }
             if (target != null && target.isEnabled && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return SendResult.SENT
