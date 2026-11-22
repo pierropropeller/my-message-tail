@@ -134,7 +134,9 @@ class OverlayController(private val service: AutoSendService) {
         v.busy = busy
         val size = v.totalSize
         val area = ctx.screenArea()
-        val p = buttonParams ?: WindowManager.LayoutParams(size, size, type, flags(), PixelFormat.TRANSLUCENT).apply {
+        // NO_LIMITS: the window's transparent shadow margin may hang off the screen, so the
+        // circle itself can touch the edge (otherwise the system pushes the window back in).
+        val p = buttonParams ?: WindowManager.LayoutParams(size, size, type, flags() or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
         }.also { buttonParams = it }
         p.width = size; p.height = size
