@@ -93,7 +93,7 @@ class StatusBarView(context: Context) : FrameLayout(context) {
         if (Field.LOCATION in shown) {
             val loc = Format.loc(s, g)
             val icon = when (loc.kind) {
-                LocKind.WIFI -> R.drawable.ic_wifi
+                LocKind.WIFI, LocKind.NEARBY -> R.drawable.ic_wifi
                 LocKind.OFFLINE -> R.drawable.ic_wifi_off
                 else -> R.drawable.ic_pin
             }

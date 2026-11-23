@@ -5,7 +5,7 @@ enum class NetType { WIFI, MOBILE, NONE }
 data class Warning(val code: String, val short: String)
 
 /** Where the location slot's text came from. */
-enum class LocKind { ADDRESS, WIFI, FALLBACK, MOCK, OFFLINE }
+enum class LocKind { ADDRESS, WIFI, NEARBY, FALLBACK, MOCK, OFFLINE }
 data class Loc(val text: String, val kind: LocKind)
 
 data class WeatherNow(
@@ -32,6 +32,8 @@ data class Snapshot(
     /** Raw Nominatim display_name; formatted with the current settings at read time. */
     val displayName: String? = null,
     val ssid: String? = null,
+    /** SSIDs seen in a recent Wi-Fi scan (only filled when 附近 Wi-Fi is on). */
+    val nearby: List<String> = emptyList(),
     /** Current position is a mock location (fake GPS). */
     val mock: Boolean = false,
     val addressStale: Boolean = false,

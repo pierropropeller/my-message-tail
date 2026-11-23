@@ -73,7 +73,8 @@ data class MockCfg(
 )
 
 @Serializable
-data class WifiGroup(val name: String, val ssids: List<String> = emptyList())
+/** [near]: text shown when one of [ssids] is nearby but not connected (blank = off). */
+data class WifiGroup(val name: String, val ssids: List<String> = emptyList(), val near: String = "")
 
 /** Position stored as fraction of screen width / height so rotation never pushes it off screen. */
 @Serializable
@@ -167,6 +168,8 @@ data class AddressCfg(
     /** Wi-Fi not in any group: show the SSID (true) or [wifiFallback]. */
     val wifiShowSsid: Boolean = true,
     val wifiFallback: String = "Wi-Fi",
+    /** Show a group's [WifiGroup.near] text when its Wi-Fi is nearby but not connected. Group order = priority. */
+    val nearbyOn: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_NOMINATIM = "https://nominatim.openstreetmap.org/reverse?format=json&lat=%lat&lon=%lon"

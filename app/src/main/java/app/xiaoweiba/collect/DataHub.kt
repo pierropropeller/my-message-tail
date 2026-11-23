@@ -77,7 +77,7 @@ object DataHub {
         registerReceivers()
         registerMusic()
         jobs += scope.launch { loop(60_000) { refreshCalendar(); refreshBattery() } }
-        jobs += scope.launch { loop(30_000) { refreshLastApp() } }
+        jobs += scope.launch { loop(30_000) { refreshLastApp(); if (screenOn()) refreshNearby(scan = true) } }
         jobs += scope.launch {
             while (isActive) {
                 if (screenOn()) runCatching { refreshLocation(force = false) }
@@ -113,6 +113,7 @@ object DataHub {
         refreshMusic()
         refreshCalendar()
         refreshLastApp()
+        refreshNearby(scan = true)
         runCatching { refreshLocation(force = forceNetwork) }
         runCatching { refreshWeather(force = forceNetwork) }
     }
@@ -154,7 +155,36 @@ object DataHub {
         val prev = _snap.value.net
         val ssid = if (t == NetType.WIFI) readSsid() else null
         _snap.update { it.copy(net = t, ssid = ssid) }
+        if (prev == NetType.WIFI && t != NetType.WIFI) refreshNearby(scan = true)
         if (prev != NetType.MOBILE && t == NetType.MOBILE) scope.launch { runCatching { refreshLocation(force = false) } }
+    }
+
+    // ---- 附近 Wi-Fi ----
+    private var lastScanAt = 0L
+
+    /**
+     * Read the last Wi-Fi scan (ours or the system's) and keep the SSIDs seen in the last 10 min.
+     * Android throttles startScan, so a refused scan just leaves the cached results.
+     */
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    fun refreshNearby(scan: Boolean) {
+        val a = Store.current.global.address
+        if (!a.nearbyOn) {
+            if (_snap.value.nearby.isNotEmpty()) _snap.update { it.copy(nearby = emptyList()) }
+            return
+        }
+        val wm = ctx.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java) ?: return
+        val now = System.currentTimeMillis()
+        if (scan && _snap.value.net != NetType.WIFI && now - lastScanAt > 30_000) {
+            lastScanAt = now
+            runCatching { wm.startScan() }
+        }
+        val cutoffUs = (android.os.SystemClock.elapsedRealtime() - 10 * 60_000L) * 1000
+        val list = runCatching {
+            wm.scanResults.filter { it.timestamp >= cutoffUs }.mapNotNull { it.SSID?.removeSurrounding("\"")?.takeIf { s -> s.isNotBlank() } }.distinct()
+        }.getOrNull() ?: return
+        if (list != _snap.value.nearby) _snap.update { it.copy(nearby = list) }
     }
 
     // ---- receivers (battery, screen) ----
@@ -164,12 +194,14 @@ object DataHub {
                 when (i.action) {
                     Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED -> refreshBattery()
                     Intent.ACTION_SCREEN_ON -> scope.launch { refreshAll(forceNetwork = false) }
+                    android.net.wifi.WifiManager.SCAN_RESULTS_AVAILABLE_ACTION -> refreshNearby(scan = false)
                 }
             }
         }
         val f = IntentFilter().apply {
             addAction(Intent.ACTION_BATTERY_CHANGED); addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED); addAction(Intent.ACTION_SCREEN_ON)
+            addAction(android.net.wifi.WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
         }
         androidx.core.content.ContextCompat.registerReceiver(ctx, r, f, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         receiver = r

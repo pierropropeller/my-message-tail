@@ -29,15 +29,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.xiaoweiba.R
 import app.xiaoweiba.collect.DataHub
+import app.xiaoweiba.collect.Format
 import app.xiaoweiba.data.Store
 import app.xiaoweiba.data.WifiGroup
 import kotlinx.coroutines.delay
+
+private fun <T> List<T>.swap(i: Int, j: Int): List<T> =
+    if (j !in indices || i !in indices) this else toMutableList().also { val t = it[i]; it[i] = it[j]; it[j] = t }
 
 private fun setGroups(fn: (List<WifiGroup>) -> List<WifiGroup>) =
     Store.global { it.copy(address = it.address.copy(wifiGroups = fn(it.address.wifiGroups))) }
@@ -48,24 +53,60 @@ fun WifiMapScreen() {
     val nav = LocalNav.current
     val state by Store.state.collectAsState()
     val a = state.global.address
+    val snap by DataHub.snapshot.collectAsState()
     var fixed by remember { mutableStateOf(a.wifiFallback) }
+    var ver by remember { mutableStateOf(0) }
+    val ctx = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { DataHub.refreshNearby(scan = true) }
     Page("Wi-Fi 名稱對應", onBack = { nav.pop() }) {
+        Section(null) {
+            ToggleRow("附近有但沒連上時顯示", a.nearbyOn) { v ->
+                Store.global { it.copy(address = it.address.copy(nearbyOn = v)) }
+                if (v && ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                } else DataHub.refreshNearby(scan = true)
+            }
+        }
+        val n = a.wifiGroups.size
         a.wifiGroups.forEachIndexed { gi, group ->
-            key(gi, a.wifiGroups.size) {
+            key(gi, n, ver) {
                 Section(null) {
                     var name by remember { mutableStateOf(group.name) }
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("顯示成", fontSize = 13.sp, color = C.ink2)
                         Spacer(Modifier.width(10.dp))
                         XTextField(name, { v -> name = v; setGroups { l -> l.mapIndexed { i, x -> if (i == gi) x.copy(name = v) else x } } }, Modifier.weight(1f))
+                        if (a.nearbyOn && n > 1) {
+                            IconButton(onClick = { setGroups { l -> l.swap(gi, gi - 1) }; ver++ }, enabled = gi > 0) {
+                                Icon(painterResource(R.drawable.ic_arrow_up), "往上", tint = if (gi > 0) C.ink2 else C.ink3.copy(alpha = 0.3f), modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(onClick = { setGroups { l -> l.swap(gi, gi + 1) }; ver++ }, enabled = gi < n - 1) {
+                                Icon(painterResource(R.drawable.ic_arrow_up), "往下", tint = if (gi < n - 1) C.ink2 else C.ink3.copy(alpha = 0.3f), modifier = Modifier.size(18.dp).rotate(180f))
+                            }
+                        }
                         IconButton(onClick = { setGroups { l -> l.filterIndexed { i, _ -> i != gi } } }) {
                             Icon(painterResource(R.drawable.ic_close), "刪除這組", tint = C.ink3, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    if (a.nearbyOn) {
+                        var near by remember { mutableStateOf(group.near) }
+                        Div()
+                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("附近時", fontSize = 13.sp, color = C.ink2)
+                            Spacer(Modifier.width(10.dp))
+                            XTextField(near, { v -> near = v; setGroups { l -> l.mapIndexed { i, x -> if (i == gi) x.copy(near = v) else x } } }, Modifier.weight(1f))
+                            if (group.near.isNotBlank() && snap.net != app.xiaoweiba.collect.NetType.WIFI && Format.nearbyName(snap, a) == group.near) {
+                                Spacer(Modifier.width(8.dp))
+                                Text("● 顯示中", fontSize = 12.sp, color = C.accentInk)
+                            }
                         }
                     }
                     group.ssids.forEach { ssid ->
                         Div()
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(ssid, fontSize = 15.sp, color = C.ink, modifier = Modifier.weight(1f))
+                            if (a.nearbyOn && ssid in snap.nearby && snap.ssid != ssid) Text("附近", fontSize = 12.sp, color = C.ink3)
+                            if (snap.ssid == ssid) Text("已連上", fontSize = 12.sp, color = C.accentInk)
                             IconButton(onClick = { setGroups { l -> l.mapIndexed { i, x -> if (i == gi) x.copy(ssids = x.ssids - ssid) else x } } }) {
                                 Icon(painterResource(R.drawable.ic_close), "移除", tint = C.ink3, modifier = Modifier.size(16.dp))
                             }

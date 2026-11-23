@@ -41,8 +41,16 @@ object Format {
         else -> Loc(a.fallback.ifBlank { "Outdoor" }, LocKind.FALLBACK)
     }
 
+    /** 附近 Wi-Fi: first group (in list order) with a near text whose Wi-Fi is in the last scan. */
+    fun nearbyName(s: Snapshot, a: AddressCfg): String? {
+        if (!a.nearbyOn || s.nearby.isEmpty()) return null
+        return a.wifiGroups.firstOrNull { gr -> gr.near.isNotBlank() && gr.ssids.any { it in s.nearby } }?.near
+    }
+
     fun loc(s: Snapshot, g: GlobalCfg): Loc {
         val a = g.address
+        // Connected Wi-Fi always wins; otherwise a nearby known Wi-Fi beats the address.
+        if (s.net != NetType.WIFI) nearbyName(s, a)?.let { return Loc(it, LocKind.NEARBY) }
         val wantAddress = a.enabled && (a.mode == AddressMode.ALWAYS || s.net == NetType.MOBILE)
         if (wantAddress) return addressSlot(s, a)
         if (s.net == NetType.WIFI) return Loc(wifiName(s.ssid, a), LocKind.WIFI)
@@ -150,7 +158,7 @@ object Format {
     /** Prefix for a field; location uses its Wi-Fi text when showing a Wi-Fi name. */
     fun prefix(f: Field, s: Snapshot, g: GlobalCfg): String? {
         val p = g.format.prefix(f)
-        val text = if (f == Field.LOCATION && loc(s, g).kind == LocKind.WIFI) p.wifiText else p.text
+        val text = if (f == Field.LOCATION && loc(s, g).kind.let { it == LocKind.WIFI || it == LocKind.NEARBY }) p.wifiText else p.text
         return symbol(p.kind, text, s, g)
     }
 
