@@ -268,15 +268,20 @@ object LastAppSource {
         fun userFacing(pkg: String): Boolean = launchable.getOrPut(pkg) {
             runCatching { context.packageManager.getLaunchIntentForPackage(pkg) != null }.getOrDefault(false)
         }
-        var last: String? = null
+        // The app in front right now never counts as "last", even if we missed that it is a target.
+        var front: String? = null
+        val seen = ArrayList<String>()
         val e = UsageEvents.Event()
+        val own = setOf(context.packageName, context.packageName.removeSuffix(".debug"), LastAppCfg.SYSTEM_UI)
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
-            if (e.eventType != UsageEvents.Event.ACTIVITY_RESUMED || e.packageName in excluded) continue
+            if (e.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
+            if (e.packageName !in own) front = e.packageName
+            if (e.packageName in excluded) continue
             if (cfg.skipSystem && !userFacing(e.packageName)) continue
-            last = e.packageName
+            if (seen.lastOrNull() != e.packageName) seen += e.packageName
         }
-        return last
+        return seen.lastOrNull { it != front }
     }
 
     /** Foreground app via UsageStats (fallback when accessibility is off). */

@@ -169,28 +169,40 @@ class AutoSendService : AccessibilityService() {
         var root = targetRoot(app.pkg)
         // Nothing new to add: just press send.
         if (payload.isEmpty()) return if (app.autoSend) pressSend(app) else SendResult.PASTED
-        val input = NodeFinder.findEditable(root)
-        val existing = input?.let { if (it.isShowingHintText) "" else it.text?.toString().orEmpty() }.orEmpty()
+        // The input can be missing for a moment (keyboard opening, list re-layout): look again a few times.
+        var input = NodeFinder.findEditable(root)
+        var tries = 0
+        while (input == null && tries++ < 4) {
+            delay(200)
+            root = targetRoot(app.pkg)
+            input = NodeFinder.findEditable(root)
+        }
+        cm?.setPrimaryClip(ClipData.newPlainText("Autosign", payload))
+        val field = input ?: return SendResult.PASTE_FAILED
+        field.refresh()
+        val existing = if (field.isShowingHintText) "" else field.text?.toString().orEmpty()
         // The format's lead (default two line breaks + "— ") already separates it from what was typed.
         val toInsert = payload
-        cm?.setPrimaryClip(ClipData.newPlainText("Autosign", payload))
-        if (input == null) return SendResult.PASTE_FAILED
-        input.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val end = existing.length
-        input.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+        field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, end)
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
         })
-        cm?.setPrimaryClip(ClipData.newPlainText("Autosign", toInsert))
-        var pasted = input.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-        delay(150)
-        if (pasted) {
-            input.refresh()
-            val now = input.text?.toString().orEmpty()
-            pasted = now.contains(payload.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty())
+        // Compare without spaces/line breaks: some apps tidy those up when text is pasted.
+        val probe = payload.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().filterNot { it.isWhitespace() }.take(16)
+        suspend fun landed(): Boolean {
+            // Some apps (Compose / React Native) update the field a little later, so wait up to ~0.9 s.
+            repeat(6) {
+                delay(150)
+                field.refresh()
+                if (field.text?.toString().orEmpty().filterNot { it.isWhitespace() }.contains(probe)) return true
+            }
+            return false
         }
+        var pasted = field.performAction(AccessibilityNodeInfo.ACTION_PASTE) && landed()
         if (!pasted) {
-            pasted = input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+            pasted = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, existing + toInsert)
             })
         }
