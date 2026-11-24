@@ -21,6 +21,8 @@ object A11yState {
     val detectPkg = MutableStateFlow<String?>(null)
     /** When set, the detect panel picks one label for this 自動連 VPN slot instead of the send key. */
     val detectSlot = MutableStateFlow<String?>(null)
+    /** Bumped on every content change in a target app (自動朗讀 waits on it instead of blind polling). */
+    val contentTick = MutableStateFlow(0L)
 
     @Volatile var service: AutoSendService? = null
 

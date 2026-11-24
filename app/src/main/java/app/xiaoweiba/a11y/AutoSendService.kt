@@ -59,6 +59,7 @@ class AutoSendService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             // Content changes elsewhere are noise; only the current target app matters.
             if (Store.current.app(pkg) == null && A11yState.foreground.value == null) return
+            A11yState.contentTick.value = A11yState.contentTick.value + 1
         }
         schedule(300)
     }

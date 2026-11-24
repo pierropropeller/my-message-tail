@@ -19,6 +19,8 @@ import app.xiaoweiba.data.Store
 const val SLOT_CONNECT = "connect"
 const val SLOT_STOP = "stop"
 const val SLOT_CONFIRM = "confirm"
+const val SLOT_TTS_STOP = "tts_stop"
+const val SLOT_TTS_READ = "tts_read"
 
 /** Detect test (C1d): a temporary "⌖ 偵測" pill; tapping it lists every button name on screen. */
 class DetectOverlay(
@@ -75,7 +77,11 @@ class DetectOverlay(
         val send = app?.sendKeyLabels.orEmpty().map { it.lowercase() }
         val slot = A11yState.detectSlot.value
         val auto = Store.current.global.proxy.auto
-        val picked = when (slot) { SLOT_CONNECT -> auto.connectLabel; SLOT_STOP -> auto.stopLabel; SLOT_CONFIRM -> auto.confirmLabel; else -> null }?.lowercase()
+        val picked = when (slot) {
+            SLOT_CONNECT -> auto.connectLabel; SLOT_STOP -> auto.stopLabel; SLOT_CONFIRM -> auto.confirmLabel
+            SLOT_TTS_STOP -> app?.tts?.stopLabel; SLOT_TTS_READ -> app?.tts?.readLabel
+            else -> null
+        }?.lowercase()
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -105,6 +111,10 @@ class DetectOverlay(
             row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
             if (slot != null) {
                 row.addView(if (r.label.lowercase() == picked) doneTag("✓ 已選") else smallButton("選這個", filled = true) {
+                    if (slot == SLOT_TTS_STOP || slot == SLOT_TTS_READ) {
+                        Store.app(pkg) { it.copy(tts = if (slot == SLOT_TTS_STOP) it.tts.copy(stopLabel = r.label) else it.tts.copy(readLabel = r.label)) }
+                        drawPanel(); return@smallButton
+                    }
                     Store.global { g ->
                         val a = g.proxy.auto
                         g.copy(proxy = g.proxy.copy(auto = when (slot) {

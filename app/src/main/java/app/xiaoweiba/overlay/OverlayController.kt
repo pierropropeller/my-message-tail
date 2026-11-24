@@ -1,5 +1,7 @@
 package app.xiaoweiba.overlay
 
+import app.xiaoweiba.a11y.NodeFinder
+import kotlinx.coroutines.flow.first
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.VibrationEffect
@@ -101,7 +103,7 @@ class OverlayController(private val service: AutoSendService) {
                 p.y = (pos.y * (area.height - h)).toInt()
             }
             clamp(p, w, h)
-            Drag(v, wm, p, locked = { Store.current.global.barLocked },
+            Drag(v, wm, p, locked = { lockOf(bar = true) },
                 clamp = { clamp(it, v.width, v.height) },
                 onTap = { onBarTap() },
                 onLongPress = { toggleLock(bar = true) },
@@ -148,7 +150,7 @@ class OverlayController(private val service: AutoSendService) {
             clampButton(p, v, app.button)
         }
         if (v.parent == null) {
-            Drag(v, wm, p, locked = { Store.current.global.buttonLocked },
+            Drag(v, wm, p, locked = { lockOf(bar = false) },
                 clamp = { draggingButton = true; clampButton(it, v, Store.current.app(app.pkg)?.button ?: app.button) },
                 onTap = { currentApp()?.let { send(it) } },
                 onLongPress = { toggleLock(bar = false) },
@@ -206,12 +208,20 @@ class OverlayController(private val service: AutoSendService) {
         p.y = p.y.coerceIn(a.top - slack, (a.height - a.bottom - h + slack).coerceAtLeast(a.top - slack))
     }
 
-    /** Each element locks on its own (long press the bar → only the bar). */
+    /** Lock of the bar / button in the app in front (each app has its own). */
+    private fun lockOf(bar: Boolean): Boolean {
+        val g = Store.current.global
+        val app = A11yState.foreground.value?.let { Store.current.app(it) } ?: return if (bar) g.barLocked else g.buttonLocked
+        return if (bar) app.barLock(g) else app.buttonLock(g)
+    }
+
+    /** Each element locks on its own (long press the bar → only the bar), per app. */
     private fun toggleLock(bar: Boolean) {
         val g = Store.current.global
         if (!g.lockGesture) return
-        val nowLocked = if (bar) !g.barLocked else !g.buttonLocked
-        Store.global { if (bar) it.copy(barLocked = nowLocked) else it.copy(buttonLocked = nowLocked) }
+        val pkg = A11yState.foreground.value ?: return
+        val nowLocked = !lockOf(bar)
+        Store.app(pkg) { if (bar) it.copy(barLocked = nowLocked) else it.copy(buttonLocked = nowLocked) }
         vibrate(20)
         toast.showMini(if (nowLocked) "已鎖定" else "已解鎖")
     }
@@ -254,6 +264,7 @@ class OverlayController(private val service: AutoSendService) {
                     a.copy(sentDay = today, sentValues = base + now.filterValues { it != null }.map { (f, v) -> f.name to v!! })
                 }
             }
+            if (res == SendResult.SENT || res == SendResult.PASTED) startTts(app.pkg)
             when (res) {
                 SendResult.SENT -> { vibrate(30); sentLastApp?.let { DataHub.markLastAppSent(it) }; toast.show(ToastKind.OK, "已送出") }
                 SendResult.PASTED -> { vibrate(30); sentLastApp?.let { DataHub.markLastAppSent(it) }; toast.show(ToastKind.OK, "已貼上") }
@@ -261,6 +272,52 @@ class OverlayController(private val service: AutoSendService) {
                 SendResult.PASTE_FAILED -> toast.show(ToastKind.ERROR, "貼不上，已複製")
             }
         }
+    }
+
+    // ---------- 自動朗讀 ----------
+    private var ttsJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Wait for the reply to finish (stop key shows up, then stays gone for 1.5 s), then press the
+     * lowest read-aloud key. Wakes on content-change events, with a 1 s fallback, instead of polling fast.
+     */
+    private fun startTts(pkg: String) {
+        val cfg = Store.current.app(pkg)?.tts ?: return
+        if (!cfg.enabled) return
+        ttsJob?.cancel()
+        ttsJob = service.scope.launch {
+            val stops = cfg.stops()
+            val reads = cfg.reads()
+            val start = System.currentTimeMillis()
+            val deadline = start + cfg.maxMin.coerceIn(1, 10) * 60_000L
+            var seen = false
+            var goneSince = 0L
+            var tick = A11yState.contentTick.value
+            while (System.currentTimeMillis() < deadline) {
+                withTimeoutOrNull(1000) { A11yState.contentTick.first { it != tick } }
+                tick = A11yState.contentTick.value
+                kotlinx.coroutines.delay(150)
+                if (A11yState.anyForeground.value != pkg) return@launch
+                val root = service.targetRoot(pkg) ?: continue
+                val now = System.currentTimeMillis()
+                if (NodeFinder.find(root, stops)?.isVisibleToUser == true) { seen = true; goneSince = 0L; continue }
+                // The reply never started (or the stop key isn't set up right): give up after 20 s.
+                if (!seen) { if (now - start > 20_000) return@launch else continue }
+                if (goneSince == 0L) goneSince = now
+                if (now - goneSince < 1500) continue
+                if (cfg.skipMuted && mediaMuted()) return@launch
+                val key = NodeFinder.findLowest(service.targetRoot(pkg), reads)
+                val target = key?.let { NodeFinder.clickable(it) }
+                if (target != null && target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)) vibrate(15)
+                else toast.showMini("找不到朗讀鍵")
+                return@launch
+            }
+        }
+    }
+
+    private fun mediaMuted(): Boolean {
+        val am = ctx.getSystemService(android.media.AudioManager::class.java) ?: return false
+        return am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) == 0
     }
 
     private fun vibrate(ms: Long) {

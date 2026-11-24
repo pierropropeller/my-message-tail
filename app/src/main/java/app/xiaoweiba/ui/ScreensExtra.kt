@@ -71,6 +71,9 @@ import app.xiaoweiba.health.VpnAuto
 import app.xiaoweiba.overlay.SLOT_CONFIRM
 import app.xiaoweiba.overlay.SLOT_CONNECT
 import app.xiaoweiba.overlay.SLOT_STOP
+import app.xiaoweiba.overlay.SLOT_TTS_READ
+import app.xiaoweiba.overlay.SLOT_TTS_STOP
+import app.xiaoweiba.data.TtsCfg
 import kotlinx.coroutines.launch
 
 private val Mono = FontFamily.Monospace
@@ -372,9 +375,9 @@ private fun StepHead(n: Int, title: String, on: Boolean, onChange: (Boolean) -> 
 }
 
 @Composable
-private fun LabelDetect(value: String, onChange: (String) -> Unit, onDetect: () -> Unit) {
+private fun LabelDetect(value: String, onChange: (String) -> Unit, indent: androidx.compose.ui.unit.Dp = 52.dp, onDetect: () -> Unit) {
     var t by remember(value) { mutableStateOf(value) }
-    Row(Modifier.fillMaxWidth().padding(start = 52.dp, end = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = indent, end = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         XTextField(t, { t = it; onChange(it) }, Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
         SecondaryButton("偵測", onClick = onDetect)
@@ -506,6 +509,40 @@ fun ProxyAutoScreen(pkg: String) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+// ---------------- 自動朗讀 ----------------
+@Composable
+fun TtsScreen(pkg: String) {
+    val nav = LocalNav.current
+    val ctx = LocalContext.current
+    val state by Store.state.collectAsState()
+    val app = state.app(pkg) ?: return
+    val t = app.tts
+    fun set(f: (TtsCfg) -> TtsCfg) = Store.app(pkg) { it.copy(tts = f(it.tts)) }
+    fun detect(slot: String) {
+        A11yState.detectSlot.value = slot
+        A11yState.detectPkg.value = pkg
+        ctx.packageManager.getLaunchIntentForPackage(pkg)?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+    Page("自動朗讀", onBack = { nav.pop() }) {
+        Section(null) { ToggleRow("回覆完成後自動朗讀", t.enabled) { v -> set { it.copy(enabled = v) } } }
+        Section("停止生成鍵") {
+            Spacer(Modifier.height(10.dp))
+            LabelDetect(t.stopLabel, { v -> set { it.copy(stopLabel = v) } }, indent = 16.dp) { detect(SLOT_TTS_STOP) }
+        }
+        Section("朗讀鍵（點最底那個）") {
+            Spacer(Modifier.height(10.dp))
+            LabelDetect(t.readLabel, { v -> set { it.copy(readLabel = v) } }, indent = 16.dp) { detect(SLOT_TTS_READ) }
+        }
+        Section(null) {
+            ToggleRow("媒體音量 0 時不朗讀", t.skipMuted) { v -> set { it.copy(skipMuted = v) } }
+            Div()
+            LabeledRow("最多等") {
+                Segmented(listOf(1 to "1 分", 3 to "3 分", 5 to "5 分"), t.maxMin) { v -> set { it.copy(maxMin = v) } }
             }
         }
     }

@@ -167,7 +167,7 @@ fun AppConfigScreen(pkg: String) {
             Div()
             NavRow("顯示頁面", value = displayModeLabel(app.displayMode)) { nav.push(Screen.DisplayPage(pkg)) }
             Div()
-            ToggleRow("長按切換鎖定", g.lockGesture) { v -> Store.global { it.copy(lockGesture = v) } }
+            NavRow("回覆完成後自動朗讀", value = if (app.tts.enabled) "開" else "關") { nav.push(Screen.Tts(pkg)) }
             Div()
             ToggleRow("發送時振動", g.vibrate) { v -> Store.global { it.copy(vibrate = v) } }
             if (g.vibrate) {
@@ -176,6 +176,13 @@ fun AppConfigScreen(pkg: String) {
                     Store.global { it.copy(vibeStrength = v.roundToInt()) }
                 }
             }
+        }
+        Section("鎖定位置") {
+            ToggleRow("鎖定狀態列", app.barLock(g), enabled = app.barOn) { v -> Store.app(pkg) { it.copy(barLocked = v) } }
+            Div()
+            ToggleRow("鎖定按鈕", app.buttonLock(g), enabled = app.buttonOn) { v -> Store.app(pkg) { it.copy(buttonLocked = v) } }
+            Div()
+            ToggleRow("長按切換鎖定", g.lockGesture) { v -> Store.global { it.copy(lockGesture = v) } }
         }
         Text("移除這個 App", color = C.red, fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterHorizontally).clickable { confirmRemove = true }.padding(12.dp))
     }

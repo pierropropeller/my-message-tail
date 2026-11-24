@@ -30,6 +30,22 @@ object NodeFinder {
         }
     }
 
+    /** The visible match lowest on screen (e.g. the read-aloud key of the newest reply). */
+    fun findLowest(root: AccessibilityNodeInfo?, labels: List<String>): AccessibilityNodeInfo? {
+        if (labels.isEmpty()) return null
+        var best: AccessibilityNodeInfo? = null
+        var bestY = Int.MIN_VALUE
+        val r = android.graphics.Rect()
+        walk(root) { n ->
+            if (n.isVisibleToUser && labels.any { matches(n, it) }) {
+                n.getBoundsInScreen(r)
+                if (r.bottom > bestY) { bestY = r.bottom; best = n }
+            }
+            true
+        }
+        return best
+    }
+
     fun find(root: AccessibilityNodeInfo?, labels: List<String>): AccessibilityNodeInfo? {
         if (labels.isEmpty()) return null
         var hit: AccessibilityNodeInfo? = null

@@ -148,10 +148,33 @@ data class TargetApp(
     val sentDay: String = "",
     /** Field name → value last sent on [sentDay]. */
     val sentValues: Map<String, String> = emptyMap(),
+    /** Lock per app. null = not set yet (follows the old shared lock). */
+    val barLocked: Boolean? = null,
+    val buttonLocked: Boolean? = null,
+    /** 自動朗讀: after sending, wait for the stop key to go away, then press the bottom-most read-aloud key. */
+    val tts: TtsCfg = TtsCfg(),
 ) {
     fun proxyCheck(g: GlobalCfg): Boolean = proxyOn ?: g.proxy.enabled
+    fun barLock(g: GlobalCfg): Boolean = barLocked ?: g.barLocked
+    fun buttonLock(g: GlobalCfg): Boolean = buttonLocked ?: g.buttonLocked
     val active: Boolean get() = barOn || buttonOn
     val needsSetup: Boolean get() = sendKeyLabels.isEmpty() || convLabels.isEmpty()
+}
+
+@Serializable
+data class TtsCfg(
+    val enabled: Boolean = false,
+    /** Labels, comma separated (any one matches). */
+    val stopLabel: String = "Stop, Stop response, Stop generating, 停止, 停止生成, 停止回應",
+    val readLabel: String = "Read aloud, Narrate, Speak, Listen, 朗讀, 大聲朗讀",
+    /** Skip when media volume is 0. */
+    val skipMuted: Boolean = true,
+    /** Give up after this many minutes. */
+    val maxMin: Int = 3,
+) {
+    fun stops() = split(stopLabel)
+    fun reads() = split(readLabel)
+    private fun split(s: String) = s.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }
 }
 
 @Serializable

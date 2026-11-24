@@ -66,6 +66,7 @@ fun Router(s: Screen) {
         Screen.Routine -> RoutineScreen()
         Screen.WeatherNotify -> WeatherNotifyScreen()
         is Screen.ProxyAuto -> ProxyAutoScreen(s.pkg)
+        is Screen.Tts -> TtsScreen(s.pkg)
         Screen.Format -> FormatScreen()
         Screen.Permissions -> PermissionsScreen()
     }

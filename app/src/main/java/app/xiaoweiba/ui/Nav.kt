@@ -35,6 +35,7 @@ sealed class Screen {
     data object Routine : Screen()
     data object WeatherNotify : Screen()
     data class ProxyAuto(val pkg: String) : Screen()
+    data class Tts(val pkg: String) : Screen()
 }
 
 class Nav(start: Screen) {
