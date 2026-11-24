@@ -13,7 +13,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "app.xiaoweiba"
+        applicationId = "io.molly.tail"
         minSdk = 29
         targetSdk = 35
         versionCode = ciBuild
