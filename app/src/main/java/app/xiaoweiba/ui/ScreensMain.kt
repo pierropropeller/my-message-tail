@@ -173,6 +173,29 @@ fun HomeScreen() {
     val a11yOn by A11yState.connected.collectAsState()
     val a11ySetting = remember(tick, a11yOn) { Perms.a11y(ctx) }
     val granted = remember(tick) { permCount(ctx) }
+    var picked by remember { mutableStateOf<app.xiaoweiba.data.Backup.Picked?>(null) }
+    fun toast(t: String) = android.widget.Toast.makeText(ctx, t, android.widget.Toast.LENGTH_SHORT).show()
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) toast(if (runCatching { app.xiaoweiba.data.Backup.export(ctx, uri) }.isSuccess) "已匯出" else "匯出失敗")
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) picked = app.xiaoweiba.data.Backup.read(ctx, uri) ?: run { toast("不是 Autosign 的備份檔"); null }
+    }
+    picked?.let { p ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { picked = null },
+            title = { Text("匯入 ${p.name}？") },
+            text = { Text((p.exportedAt?.let { "匯出時間：$it\n" } ?: "") + "目前的設定會全部被蓋掉。") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    picked = null
+                    if (app.xiaoweiba.data.Backup.import(ctx, p)) { toast("已匯入"); StatusService.start(ctx) } else toast("匯入失敗")
+                }) { Text("匯入", color = C.red) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { picked = null }) { Text("取消", color = C.ink2) } },
+            containerColor = Color.White,
+        )
+    }
     Page("Autosign", onBack = null) {
         if (!a11ySetting) {
             Banner("無障礙服務被系統關掉了", "重新開啟", C.red, C.redBg) { nav.push(Screen.Onboarding(2)) }
@@ -193,6 +216,11 @@ fun HomeScreen() {
             NavRow("發送文字格式") { nav.push(Screen.Format) }
             Div()
             NavRow("權限狀態", value = "${granted.first} / ${granted.second}") { nav.push(Screen.Permissions) }
+        }
+        Section("備份") {
+            NavRow("匯出全部") { exporter.launch(app.xiaoweiba.data.Backup.fileName()) }
+            Div()
+            NavRow("匯入全部") { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }
         }
     }
 }
