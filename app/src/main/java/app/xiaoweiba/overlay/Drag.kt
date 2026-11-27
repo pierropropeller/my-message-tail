@@ -23,14 +23,27 @@ class Drag(
     private val onTap: () -> Unit,
     private val onLongPress: () -> Unit,
     private val onDragEnd: () -> Unit,
+    /** Long press that keeps tracking the finger (lock / clipboard gesture). Return false to fall back to [onLongPress]. */
+    private val hold: Hold? = null,
 ) : View.OnTouchListener {
+    interface Hold {
+        fun start(): Boolean
+        fun move(dx: Float, dy: Float)
+        fun end(dx: Float, dy: Float, cancelled: Boolean)
+    }
+    private var holding = false
     private val slop = view.context.dp(8f)
     private val handler = Handler(Looper.getMainLooper())
     private var downX = 0f; private var downY = 0f
     private var startX = 0; private var startY = 0
     private var dragging = false
     private var longFired = false
-    private val longPress = Runnable { if (!dragging) { longFired = true; onLongPress() } }
+    private val longPress = Runnable {
+        if (!dragging) {
+            longFired = true
+            if (hold?.start() == true) holding = true else onLongPress()
+        }
+    }
 
     init { view.setOnTouchListener(this) }
 
@@ -39,11 +52,12 @@ class Drag(
             MotionEvent.ACTION_DOWN -> {
                 downX = e.rawX; downY = e.rawY
                 startX = params.x; startY = params.y
-                dragging = false; longFired = false
+                dragging = false; longFired = false; holding = false
                 handler.postDelayed(longPress, 500)
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = e.rawX - downX; val dy = e.rawY - downY
+                if (holding) { hold?.move(dx, dy); return true }
                 if (!dragging && hypot(dx, dy) > slop && !longFired) {
                     handler.removeCallbacks(longPress)
                     if (!locked()) dragging = true
@@ -57,12 +71,14 @@ class Drag(
             }
             MotionEvent.ACTION_UP -> {
                 handler.removeCallbacks(longPress)
+                if (holding) { holding = false; hold?.end(e.rawX - downX, e.rawY - downY, false); return true }
                 if (dragging) onDragEnd()
                 else if (!longFired && abs(e.rawX - downX) <= slop && abs(e.rawY - downY) <= slop) onTap()
                 dragging = false
             }
             MotionEvent.ACTION_CANCEL -> {
                 handler.removeCallbacks(longPress); dragging = false
+                if (holding) { holding = false; hold?.end(0f, 0f, true) }
             }
         }
         return true

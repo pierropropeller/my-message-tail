@@ -21,7 +21,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val n = remember { Nav(if (Store.current.global.onboarded) Screen.Home else Screen.Onboarding(1)).also { nav = it } }
+            val n = remember {
+                Nav(if (Store.current.global.onboarded) Screen.Home else Screen.Onboarding(1)).also {
+                    nav = it
+                    it.homeTab.intValue = intent?.getIntExtra(EXTRA_TAB, 0) ?: 0
+                }
+            }
             XTheme {
                 CompositionLocalProvider(LocalNav provides n) {
                     BackHandler(enabled = n.stack.size > 1) { n.pop() }
@@ -30,6 +35,15 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        val tab = intent.getIntExtra(EXTRA_TAB, -1)
+        val n = nav ?: return
+        if (tab >= 0 && Store.current.global.onboarded) { n.replaceAll(Screen.Home); n.homeTab.intValue = tab }
+    }
+
+    companion object { const val EXTRA_TAB = "tab" }
 
     override fun onResume() {
         super.onResume()
@@ -67,6 +81,8 @@ fun Router(s: Screen) {
         Screen.WeatherNotify -> WeatherNotifyScreen()
         is Screen.ProxyAuto -> ProxyAutoScreen(s.pkg)
         is Screen.Tts -> TtsScreen(s.pkg)
+        is Screen.ClipTab -> ClipTabScreen(s.index)
+        is Screen.ClipBulk -> ClipBulkScreen(s.index)
         Screen.Format -> FormatScreen()
         Screen.Permissions -> PermissionsScreen()
     }

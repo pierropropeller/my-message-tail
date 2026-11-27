@@ -164,6 +164,43 @@ class AutoSendService : AccessibilityService() {
         Health.conversationPkg = if (conv || ok) pkg else null
     }
 
+    /** 剪貼板: put [text] into the target's input at the cursor, without sending. */
+    suspend fun insertText(pkg: String, text: String): Boolean {
+        val cm = getSystemService(ClipboardManager::class.java)
+        var input = NodeFinder.findEditable(targetRoot(pkg))
+        var tries = 0
+        while (input == null && tries++ < 3) { delay(150); input = NodeFinder.findEditable(targetRoot(pkg)) }
+        cm?.setPrimaryClip(ClipData.newPlainText("Autosign", text))
+        val field = input ?: return false
+        field.refresh()
+        val before = if (field.isShowingHintText) "" else field.text?.toString().orEmpty()
+        fun squash(t: String) = t.filterNot { it.isWhitespace() }
+        val want = squash(before).length + squash(text).length
+        field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        if (field.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
+            repeat(6) {
+                delay(120)
+                field.refresh()
+                val now = if (field.isShowingHintText) "" else field.text?.toString().orEmpty()
+                if (squash(now).length >= want && squash(now).contains(squash(text))) return true
+            }
+        }
+        // Paste didn't land: write the text in at the cursor instead.
+        field.refresh()
+        val cur = if (field.isShowingHintText) "" else field.text?.toString().orEmpty()
+        val s = field.textSelectionStart.let { if (it in 0..cur.length) it else cur.length }
+        val e = field.textSelectionEnd.let { if (it in s..cur.length) it else s }
+        val next = cur.substring(0, s) + text + cur.substring(e)
+        val ok = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, next)
+        })
+        if (ok) field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, s + text.length)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, s + text.length)
+        })
+        return ok
+    }
+
     /** Paste [payload] into the target's input and press its send key (spec 5.1). */
     suspend fun send(app: TargetApp, payload: String): SendResult {
         val cm = getSystemService(ClipboardManager::class.java)

@@ -52,6 +52,9 @@ class FloatButtonView(context: Context) : View(context) {
     var style = ButtonStyle(); private set
     private var marker: Marker? = null
     private var a11yOff = false
+    /** 剪貼板 is open: the button shows ✕ and closes it. */
+    var closeMode = false
+        set(v) { field = v; invalidate() }
     var busy = false
         set(v) { field = v; alpha = if (v) 0.5f else 1f }
 
@@ -130,7 +133,14 @@ class FloatButtonView(context: Context) : View(context) {
         val iconSize = context.dp(s.iconSizeDp.toFloat()).coerceAtMost(size)
         val left = p + (size - iconSize) / 2f
         val top = p + (size - iconSize) / 2f
-        if (s.icon == ButtonIcon.CUSTOM) {
+        if (closeMode) {
+            ContextCompat.getDrawable(context, R.drawable.ic_close)?.mutate()?.let { d ->
+                val tint = if (s.bg == ButtonBg.IMAGE) Color.WHITE else s.iconColor ?: autoIconColor(baseColor)
+                d.colorFilter = PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN)
+                d.setBounds(left.toInt(), top.toInt(), (left + iconSize).toInt(), (top + iconSize).toInt())
+                d.draw(canvas)
+            }
+        } else if (s.icon == ButtonIcon.CUSTOM) {
             BitmapCache.get(s.customIconPath)?.let { b ->
                 canvas.drawBitmap(b, null, RectF(left, top, left + iconSize, top + iconSize), Paint(Paint.FILTER_BITMAP_FLAG))
             }

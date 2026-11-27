@@ -423,6 +423,36 @@ data class ClaudeCfg(
 }
 
 @Serializable
+data class ClipTab(val name: String, val items: List<String> = emptyList())
+
+/** 剪貼板: tabs of snippets, opened by long-press + pull down on the button. */
+@Serializable
+data class ClipCfg(
+    val tabs: List<ClipTab> = listOf(ClipTab("顏文字", DEFAULT_KAOMOJI)),
+    /** Tile colour by text (no ids: the same text always has the same colour). */
+    val colors: Map<String, Int> = emptyMap(),
+    /** 拉動距離: 0 短 / 1 中 / 2 長. */
+    val distance: Int = 1,
+    val lastTab: Int = 0,
+) {
+    fun distanceDp(): Int = DISTANCES.getOrElse(distance) { 80 }
+    fun colorOf(text: String): Int? = colors[text]
+
+    companion object {
+        val DISTANCES = listOf(50, 80, 120)
+        /** First one is the plain tile colour: picking it clears the colour. */
+        val PALETTE: List<Int> = listOf(
+            0xFF3C4043, 0xFF5C2B29, 0xFF8E2B2B, 0xFFA13D72, 0xFF5B2245, 0xFF42275E, 0xFF6A3FA0, 0xFF1E3A5F, 0xFF2F6EA3, 0xFF2D555E,
+            0xFF16504B, 0xFF1F7A72, 0xFF345920, 0xFF3F7D3A, 0xFF635D19, 0xFF9C8A1F, 0xFF614A19, 0xFFA35A12, 0xFF442F19, 0xFF5F5A54,
+        ).map { it.toInt() }
+        val DEFAULT_KAOMOJI = listOf(
+            "(⁎>ᆺ<)っ", "(≖ლ≖๑ )っ", "( ̄ω ̄;)", "(☉౪ ⊙)", "(´• ω •`)", "ヽ(°〇°)ﾉ",
+            "(╥⩊╥ )", "(￣▽￣;)", "୧(๑•̀ヮ•́)૭", "(◍•ᴗ•◍)", "(๑•̀ㅂ•́)و✧", "(；´д｀)",
+        )
+    }
+}
+
+@Serializable
 data class GlobalCfg(
     val onboarded: Boolean = false,
     val lockGesture: Boolean = true,
@@ -443,6 +473,7 @@ data class GlobalCfg(
     val format: FormatCfg = FormatCfg(),
     val proxy: ProxyCfg = ProxyCfg(),
     val claude: ClaudeCfg = ClaudeCfg(),
+    val clip: ClipCfg = ClipCfg(),
 ) {
     /** Which fields have a configured data source. Unconfigured ones are greyed out everywhere. */
     fun available(f: Field): Boolean = when (f) {

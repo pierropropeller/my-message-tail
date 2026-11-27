@@ -7,6 +7,12 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -164,6 +170,7 @@ private fun Steps(lines: List<String>) {
 }
 
 // ---------------- Home (C0) ----------------
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen() {
     val nav = LocalNav.current
@@ -196,31 +203,102 @@ fun HomeScreen() {
             containerColor = Color.White,
         )
     }
-    Page("Autosign", onBack = null) {
-        if (!a11ySetting) {
-            Banner("無障礙服務被系統關掉了", "重新開啟", C.red, C.redBg) { nav.push(Screen.Onboarding(2)) }
-        }
-        Section("目標 app") {
-            state.apps.forEachIndexed { i, app ->
-                if (i > 0) Div()
-                NavRow(app.label, value = if (!app.active) "未啟用" else null, leading = { AppIcon(app.pkg, 44) }) { nav.push(Screen.AppConfig(app.pkg)) }
+    val tab by nav.homeTab
+    Column(Modifier.fillMaxSize().background(C.bg)) {
+        Box(Modifier.weight(1f).consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars)) {
+            when (tab) {
+                0 -> Page("Autosign", onBack = null) {
+                    if (!a11ySetting) {
+                        Banner("無障礙服務被系統關掉了", "重新開啟", C.red, C.redBg) { nav.push(Screen.Onboarding(2)) }
+                    }
+                    AppGrid(state.apps)
+                }
+                1 -> ClipHome()
+                else -> Page("設定", onBack = null) {
+                    Section(null) {
+                        NavRow("資料來源", value = "8 項") { nav.push(Screen.DataSources) }
+                        Div()
+                        NavRow("發送文字格式") { nav.push(Screen.Format) }
+                        Div()
+                        NavRow("權限狀態", value = "${granted.first} / ${granted.second}") { nav.push(Screen.Permissions) }
+                    }
+                    Section("備份") {
+                        NavRow("匯出全部") { exporter.launch(app.xiaoweiba.data.Backup.fileName()) }
+                        Div()
+                        NavRow("匯入全部") { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }
+                    }
+                }
             }
-            if (state.apps.isNotEmpty()) Div()
-            Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.PickApp(PickFor.TARGET)) }.padding(16.dp)) {
-                Text("＋ 新增目標 app", fontSize = 15.sp, color = C.accentInk, fontWeight = FontWeight.SemiBold)
+        }
+        BottomBar(tab) { nav.homeTab.intValue = it }
+    }
+}
+
+@Composable
+private fun BottomBar(tab: Int, onSelect: (Int) -> Unit) {
+    val items = listOf("App" to R.drawable.ic_grid, "剪貼板" to R.drawable.ic_clipboard, "設定" to R.drawable.ic_gear)
+    Column(Modifier.fillMaxWidth().background(Color.White)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(68.dp), verticalAlignment = Alignment.CenterVertically) {
+            items.forEachIndexed { i, (label, icon) ->
+                val on = i == tab
+                val color = if (on) C.accent else C.ink3
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clickable { onSelect(i) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(Modifier.size(64.dp, 32.dp).clip(RoundedCornerShape(16.dp)).background(if (on) C.accentBg else Color.Transparent), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(label, fontSize = 12.sp, color = color, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                }
             }
         }
-        Section(null) {
-            NavRow("資料來源", value = "8 項") { nav.push(Screen.DataSources) }
-            Div()
-            NavRow("發送文字格式") { nav.push(Screen.Format) }
-            Div()
-            NavRow("權限狀態", value = "${granted.first} / ${granted.second}") { nav.push(Screen.Permissions) }
-        }
-        Section("備份") {
-            NavRow("匯出全部") { exporter.launch(app.xiaoweiba.data.Backup.fileName()) }
-            Div()
-            NavRow("匯入全部") { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }
+    }
+}
+
+/** 目標 app as a 4-column grid, last cell adds one. */
+@Composable
+private fun AppGrid(apps: List<app.xiaoweiba.data.TargetApp>) {
+    val nav = LocalNav.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("目標 app", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = C.ink2, modifier = Modifier.padding(horizontal = 4.dp))
+        val cells: List<app.xiaoweiba.data.TargetApp?> = apps + listOf(null)
+        cells.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { app ->
+                    if (app != null) {
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(Color.White)
+                                .clickable { nav.push(Screen.AppConfig(app.pkg)) }
+                                .alpha(if (app.active) 1f else 0.45f)
+                                .padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AppIcon(app.pkg, 48)
+                            Text(app.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.ink, maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    } else {
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight().heightIn(min = 100.dp).clip(RoundedCornerShape(16.dp))
+                                .drawBehind {
+                                    drawRoundRect(Color(0xFFB9B5AC), cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx(),
+                                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
+                                }
+                                .clickable { nav.push(Screen.PickApp(PickFor.TARGET)) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            androidx.compose.material3.Icon(painterResource(R.drawable.ic_plus), contentDescription = "新增目標 app", tint = C.accentInk, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
     }
 }

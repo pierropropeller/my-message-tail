@@ -62,7 +62,7 @@ class OverlayController(private val service: AutoSendService) {
 
     fun destroy() {
         jobs.forEach { it.cancel() }
-        removeBar(); removeButton(); toast.dismiss(); detect?.dismiss(); detect = null
+        removeBar(); closeClip(); removeButton(); toast.dismiss(); detect?.dismiss(); detect = null
     }
 
     private fun currentApp(): TargetApp? = Store.current.app(A11yState.foreground.value)
@@ -74,7 +74,8 @@ class OverlayController(private val service: AutoSendService) {
         val visible = app != null && A11yState.pageOk.value
         val marker = Health.marker(app?.pkg)
         if (visible && app!!.barOn) showBar(app, marker) else removeBar()
-        if (visible && app!!.buttonOn) showButton(app, marker) else removeButton()
+        if (visible && app!!.buttonOn) showButton(app, marker) else { closeClip(); removeButton() }
+        if (clip != null && clipPkg != app?.pkg) closeClip()
         renderDetect(app)
     }
 
@@ -152,14 +153,99 @@ class OverlayController(private val service: AutoSendService) {
         if (v.parent == null) {
             Drag(v, wm, p, locked = { lockOf(bar = false) },
                 clamp = { draggingButton = true; clampButton(it, v, Store.current.app(app.pkg)?.button ?: app.button) },
-                onTap = { currentApp()?.let { send(it) } },
-                onLongPress = { toggleLock(bar = false) },
-                onDragEnd = { draggingButton = false; snapAndSave(v, p) })
+                onTap = { if (clip != null) closeClip() else currentApp()?.let { send(it) } },
+                onLongPress = { if (clip == null) toggleLock(bar = false) },
+                onDragEnd = { draggingButton = false; snapAndSave(v, p) },
+                hold = object : Drag.Hold {
+                    override fun start() = holdStart(v)
+                    override fun move(dx: Float, dy: Float) { if (gesture?.update(dx, dy) == true) vibrate(10) }
+                    override fun end(dx: Float, dy: Float, cancelled: Boolean) = holdEnd(cancelled)
+                })
             runCatching { wm.addView(v, p) }
         } else runCatching { wm.updateViewLayout(v, p) }
     }
 
     private var draggingButton = false
+
+    // ---------- long press: lock / 取消 / 剪貼板 (G1–G3) ----------
+    private var gesture: GestureView? = null
+    private var clip: ClipPanel? = null
+    private var clipPkg: String? = null
+
+    private fun holdStart(v: FloatButtonView): Boolean {
+        if (clip != null || busy) return false
+        val g = Store.current.global
+        val showLock = g.lockGesture
+        val showClip = g.clip.tabs.isNotEmpty()
+        if (!showLock && !showClip) return false
+        val loc = IntArray(2).also { v.getLocationOnScreen(it) }
+        val gv = GestureView(ctx, loc[0] + v.width / 2f, loc[1] + v.height / 2f, ctx.dp(v.style.sizeDp.toFloat()),
+            ctx.dp(g.clip.distanceDp().toFloat()), showLock, showClip, lockOf(bar = false), v)
+        val f = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or flags() or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, type, f, PixelFormat.TRANSLUCENT)
+            .apply { gravity = Gravity.TOP or Gravity.START }
+        if (runCatching { wm.addView(gv, lp) }.isFailure) return false
+        gesture = gv
+        vibrate(20)
+        return true
+    }
+
+    private fun holdEnd(cancelled: Boolean) {
+        val gv = gesture ?: return
+        gesture = null
+        runCatching { wm.removeView(gv) }
+        if (cancelled) return
+        when (gv.zone) {
+            HoldZone.LOCK -> toggleLock(bar = false)
+            HoldZone.CLIP -> openClip()
+            else -> {}
+        }
+    }
+
+    private fun openClip() {
+        val pkg = A11yState.foreground.value ?: return
+        closeClip()
+        val g = Store.current.global
+        val area = ctx.screenArea()
+        val ime = A11yState.imeHeight.value
+        val h = if (ime > ctx.dpi(120)) ime else ctx.dpi(300) + area.bottom
+        val panel = ClipPanel(ctx, g.clip, bottomInset = if (ime > ctx.dpi(120)) 0 else area.bottom,
+            onPick = { text ->
+                closeClip()
+                service.scope.launch {
+                    if (service.insertText(pkg, text)) vibrate(20) else toast.show(ToastKind.ERROR, "貼不上，已複製")
+                }
+            },
+            onClose = { closeClip() },
+            onAddTab = {
+                closeClip()
+                ctx.startActivity(Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, 1)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            },
+            onTabItems = { t, list ->
+                Store.global { gl -> gl.copy(clip = gl.clip.copy(tabs = gl.clip.tabs.mapIndexed { i, tb -> if (i == t) tb.copy(items = list) else tb })) }
+            },
+            onTabChosen = { t -> Store.global { gl -> gl.copy(clip = gl.clip.copy(lastTab = t)) } },
+        )
+        val lp = WindowManager.LayoutParams(area.width, h, type, flags() or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 0; y = area.height - h
+        }
+        if (runCatching { wm.addView(panel, lp) }.isFailure) return
+        clip = panel; clipPkg = pkg
+        // Keep the button above the panel, showing ✕.
+        button?.let { b ->
+            b.closeMode = true
+            buttonParams?.let { bp -> runCatching { wm.removeView(b); wm.addView(b, bp) } }
+        }
+    }
+
+    private fun closeClip() {
+        val p = clip ?: return
+        clip = null; clipPkg = null
+        runCatching { wm.removeView(p) }
+        button?.closeMode = false
+    }
 
     private fun snapAndSave(v: FloatButtonView, p: WindowManager.LayoutParams) {
         val area = ctx.screenArea()

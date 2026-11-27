@@ -36,12 +36,16 @@ sealed class Screen {
     data object WeatherNotify : Screen()
     data class ProxyAuto(val pkg: String) : Screen()
     data class Tts(val pkg: String) : Screen()
+    data class ClipTab(val index: Int) : Screen()
+    data class ClipBulk(val index: Int) : Screen()
 }
 
 class Nav(start: Screen) {
     val stack = mutableStateListOf(start)
     /** Bumped on every Activity resume so permission states get re-read. */
     val resumeTick = mutableIntStateOf(0)
+    /** Bottom navigation on the home screen: 0 App, 1 剪貼板, 2 設定. */
+    val homeTab = mutableIntStateOf(0)
     val top: Screen get() = stack.last()
     fun push(s: Screen) { stack.add(s) }
     fun pop(): Boolean { if (stack.size <= 1) return false; stack.removeAt(stack.lastIndex); return true }
