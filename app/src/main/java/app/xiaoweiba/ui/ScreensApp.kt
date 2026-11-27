@@ -78,7 +78,7 @@ fun SendKeyHelpDialog(pkg: String, onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = { onDismiss(); startDetect(ctx, pkg) }) { Text("去偵測", color = C.accent) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("知道了", color = C.ink2) } },
-        containerColor = Color.White,
+        containerColor = C.card,
     )
 }
 
@@ -193,7 +193,7 @@ fun AppConfigScreen(pkg: String) {
         text = { Text("這個 App 的狀態列、按鈕樣式和位置都會刪掉。") },
         confirmButton = { TextButton(onClick = { confirmRemove = false; nav.pop(); Store.removeApp(pkg) }) { Text("移除", color = C.red) } },
         dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("取消", color = C.ink2) } },
-        containerColor = Color.White,
+        containerColor = C.card,
     )
 }
 
@@ -370,7 +370,7 @@ fun DisplayPageScreen(pkg: String) {
             }) { Text("加入", color = C.accent) }
         },
         dismissButton = { TextButton(onClick = { adding = false }) { Text("取消", color = C.ink2) } },
-        containerColor = Color.White,
+        containerColor = C.card,
     )
 }
 

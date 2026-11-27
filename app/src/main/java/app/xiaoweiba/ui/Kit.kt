@@ -56,30 +56,53 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.xiaoweiba.R
+import app.xiaoweiba.data.Store
+import androidx.compose.runtime.collectAsState
+
+/** App theme: light (beige) or dark. Read through [C], so screens recolour when it flips. */
+object ThemeState { val dark = androidx.compose.runtime.mutableStateOf(false) }
 
 object C {
-    val bg = Color(0xFFF4F2EE)
-    val card = Color.White
-    val line = Color(0xFFEEECE6)
-    val border = Color(0xFFD8D4CB)
-    val ink = Color(0xFF1B1B1A)
-    val ink2 = Color(0xFF5E5B55)
-    val ink3 = Color(0xFF8C887F)
-    val accent = Color(0xFFC65A26)
-    val accentBg = Color(0xFFFBEEE6)
-    val accentInk = Color(0xFF8A3E15)
-    val red = Color(0xFFC8352B)
-    val redBg = Color(0xFFFDECEA)
-    val green = Color(0xFF2E9A4B)
-    val greenInk = Color(0xFF1E6B34)
+    private val d get() = ThemeState.dark.value
+    val bg get() = if (d) Color(0xFF151514) else Color(0xFFF4F2EE)
+    val card get() = if (d) Color(0xFF242422) else Color.White
+    val line get() = if (d) Color(0xFF34332F) else Color(0xFFEEECE6)
+    val border get() = if (d) Color(0xFF4A4843) else Color(0xFFD8D4CB)
+    val ink get() = if (d) Color(0xFFEDEBE6) else Color(0xFF1B1B1A)
+    val ink2 get() = if (d) Color(0xFFB4B0A8) else Color(0xFF5E5B55)
+    val ink3 get() = if (d) Color(0xFF8C887F) else Color(0xFF8C887F)
+    val accent get() = if (d) Color(0xFFE2703A) else Color(0xFFC65A26)
+    val accentBg get() = if (d) Color(0xFF3D2618) else Color(0xFFFBEEE6)
+    val accentInk get() = if (d) Color(0xFFF2A57A) else Color(0xFF8A3E15)
+    val red get() = if (d) Color(0xFFE5574C) else Color(0xFFC8352B)
+    val redBg get() = if (d) Color(0xFF3D1E1B) else Color(0xFFFDECEA)
+    val green get() = if (d) Color(0xFF4CBB6A) else Color(0xFF2E9A4B)
+    val greenInk get() = if (d) Color(0xFF7DD495) else Color(0xFF1E6B34)
     val orange = Color(0xFFE08A1E)
-    val chipOff = Color(0xFFA9A59C)
+    val chipOff get() = if (d) Color(0xFF6B6862) else Color(0xFFA9A59C)
+    /** Clipboard tile without a colour. */
+    val plainTile get() = if (d) Color(0xFF3C4043) else Color(0xFFE4DED2)
 }
 
 @Composable
 fun XTheme(content: @Composable () -> Unit) {
+    val mode = Store.state.collectAsState().value.global.appTheme
+    val dark = when (mode) {
+        app.xiaoweiba.data.BarTheme.DARK -> true
+        app.xiaoweiba.data.BarTheme.LIGHT -> false
+        app.xiaoweiba.data.BarTheme.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
+    }
+    ThemeState.dark.value = dark
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.LaunchedEffect(dark) {
+        val w = (view.context as? android.app.Activity)?.window ?: return@LaunchedEffect
+        androidx.core.view.WindowCompat.getInsetsController(w, view).apply {
+            isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark
+        }
+    }
     MaterialTheme(
-        colorScheme = lightColorScheme(primary = C.accent, background = C.bg, surface = C.card, onSurface = C.ink),
+        colorScheme = if (dark) androidx.compose.material3.darkColorScheme(primary = C.accent, background = C.bg, surface = C.card, onSurface = C.ink)
+        else lightColorScheme(primary = C.accent, background = C.bg, surface = C.card, onSurface = C.ink),
         content = content,
     )
 }
@@ -183,7 +206,7 @@ fun XChip(label: String, selected: Boolean, available: Boolean = true, onClick: 
         return
     }
     Box(
-        mod.background(if (selected) C.accentBg else Color.White)
+        mod.background(if (selected) C.accentBg else C.card)
             .border(if (selected) BorderStroke(1.5.dp, C.accent) else BorderStroke(1.dp, C.border), shape)
             .clickable(onClick = onClick).padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
@@ -199,7 +222,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifie
         options.forEach { (v, label) ->
             val on = v == selected
             Box(
-                (if (equal) Modifier.weight(1f) else Modifier).height(34.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Color.White else Color.Transparent)
+                (if (equal) Modifier.weight(1f) else Modifier).height(34.dp).clip(RoundedCornerShape(8.dp)).background(if (on) C.card else Color.Transparent)
                     .clickable { onSelect(v) }.padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(label, fontSize = 13.sp, color = if (on) C.ink else C.ink2, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
@@ -294,7 +317,7 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
 @Composable
 fun SecondaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, C.border, RoundedCornerShape(12.dp)).background(Color.White)
+        modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, C.border, RoundedCornerShape(12.dp)).background(C.card)
             .clickable(onClick = onClick).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = C.ink, fontSize = 14.sp) }

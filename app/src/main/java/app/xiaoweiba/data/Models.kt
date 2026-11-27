@@ -474,6 +474,8 @@ data class GlobalCfg(
     val proxy: ProxyCfg = ProxyCfg(),
     val claude: ClaudeCfg = ClaudeCfg(),
     val clip: ClipCfg = ClipCfg(),
+    /** App screens: follow the system, or force light / dark. */
+    val appTheme: BarTheme = BarTheme.SYSTEM,
 ) {
     /** Which fields have a configured data source. Unconfigured ones are greyed out everywhere. */
     fun available(f: Field): Boolean = when (f) {

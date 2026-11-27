@@ -56,6 +56,9 @@ class AutoSendService : AccessibilityService() {
         val pkg = event?.packageName?.toString() ?: return
         // Our own overlay windows produce content events; ignore those, but not our activity opening.
         if (pkg == packageName && event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
+        // Another app / home / recents came up: close the clipboard right away, not after the hide delay.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != packageName && pkg !in imePackages &&
+            pkg != A11yState.foreground.value) overlay?.leftTarget()
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             // Content changes elsewhere are noise; only the current target app matters.
             if (Store.current.app(pkg) == null && A11yState.foreground.value == null) return

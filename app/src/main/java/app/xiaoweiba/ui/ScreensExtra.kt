@@ -110,7 +110,7 @@ private fun AddChip(onAdd: (String) -> Unit) {
     var editing by remember { mutableStateOf(false) }
     var t by remember { mutableStateOf("") }
     if (!editing) {
-        Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(Color.White).border(1.dp, C.border, RoundedCornerShape(17.dp))
+        Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(C.card).border(1.dp, C.border, RoundedCornerShape(17.dp))
             .clickable { editing = true }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text("＋", fontSize = 13.sp, color = C.ink2) }
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -170,7 +170,7 @@ fun RoutineScreen() {
                 listOf("一", "二", "三", "四", "五", "六", "日").forEachIndexed { i, d ->
                     val day = i + 1
                     val on = day in r.days
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(if (on) C.accentBg else Color.White)
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(if (on) C.accentBg else C.card)
                         .border(if (on) 1.5.dp else 1.dp, if (on) C.accent else C.border, CircleShape)
                         .clickable { set { it.copy(days = if (on) it.days - day else it.days + day) } }, contentAlignment = Alignment.Center) {
                         Text(d, fontSize = 14.sp, color = if (on) C.accentInk else C.ink2, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
@@ -265,7 +265,7 @@ private fun TitleBody(title: String, body: String, onTitle: (String) -> Unit, on
 
 @Composable
 private fun NotifyCard(title: String, body: String) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(horizontal = 14.dp, vertical = 12.dp),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.card).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(16.dp).clip(CircleShape).background(C.accent))
@@ -412,7 +412,7 @@ fun ProxyAutoScreen(pkg: String) {
         Section("在這些地方不用") {
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 a.skipRegions.forEach { c -> RemovableChip(VpnAuto.regionName(c)) { set { it.copy(skipRegions = it.skipRegions - c) } } }
-                Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(Color.White).border(1.dp, C.border, RoundedCornerShape(17.dp))
+                Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(C.card).border(1.dp, C.border, RoundedCornerShape(17.dp))
                     .clickable { sheet = true }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text("＋", fontSize = 13.sp, color = C.ink2) }
             }
             Div()
@@ -480,7 +480,7 @@ fun ProxyAutoScreen(pkg: String) {
                 Text("加地方", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = C.ink)
                 XTextField(q, { q = it })
                 here?.let { c ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, C.border, RoundedCornerShape(14.dp))
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(C.card).border(1.dp, C.border, RoundedCornerShape(14.dp))
                         .clickable { set { it.copy(skipRegions = (it.skipRegions + c).distinct()) }; sheet = false }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text("⌖", fontSize = 18.sp, color = C.accent)
@@ -496,7 +496,7 @@ fun ProxyAutoScreen(pkg: String) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 3) {
                             items.forEach { (code, name) ->
                                 val on = code in a.skipRegions
-                                Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(if (on) C.accentBg else Color.White)
+                                Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(if (on) C.accentBg else C.card)
                                     .border(if (on) 1.5.dp else 1.dp, if (on) C.accent else C.border, RoundedCornerShape(12.dp))
                                     .clickable { set { it.copy(skipRegions = if (on) it.skipRegions - code else it.skipRegions + code) } },
                                     contentAlignment = Alignment.Center) {

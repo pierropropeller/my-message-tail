@@ -102,7 +102,7 @@ fun FormatScreen() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     XTextField(lead, { v -> lead = v; set { it.copy(lead = readNl(v)) } }, Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
-                    Box(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, C.border, RoundedCornerShape(10.dp)).background(Color.White)
+                    Box(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, C.border, RoundedCornerShape(10.dp)).background(C.card)
                         .clickable { lead += NL; set { it.copy(lead = readNl(lead)) } }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                         Text("＋$NL", fontSize = 13.sp, color = C.ink2)
                     }
@@ -136,7 +136,7 @@ fun FormatScreen() {
             ReorderColumn(rows, keyOf = { it.id }, onMove = { list -> set { it.copy(items = list.map { r -> r.item }) } }) { r, handle ->
                 val field = Field.entries.firstOrNull { it.name == r.item }
                 Row(
-                    Modifier.fillMaxWidth().background(if (field == null) Color(0xFFF7F5F0) else Color.Transparent)
+                    Modifier.fillMaxWidth().background(if (field == null) C.line else Color.Transparent)
                         .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

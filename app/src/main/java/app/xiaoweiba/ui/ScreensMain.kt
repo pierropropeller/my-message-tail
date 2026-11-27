@@ -93,7 +93,7 @@ fun OnboardingScreen(step: Int) {
         when (step) {
             1 -> {
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.size(96.dp).clip(RoundedCornerShape(21.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(96.dp).clip(RoundedCornerShape(21.dp)).background(C.card), contentAlignment = Alignment.Center) {
                     Image(painterResource(R.drawable.ic_tail), null, Modifier.size(60.dp))
                 }
                 Spacer(Modifier.height(24.dp))
@@ -156,7 +156,7 @@ fun OnboardingScreen(step: Int) {
 
 @Composable
 private fun Steps(lines: List<String>) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         lines.forEachIndexed { i, s ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(24.dp).clip(CircleShape).background(C.accent), contentAlignment = Alignment.Center) {
@@ -200,7 +200,7 @@ fun HomeScreen() {
                 }) { Text("匯入", color = C.red) }
             },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { picked = null }) { Text("取消", color = C.ink2) } },
-            containerColor = Color.White,
+            containerColor = C.card,
         )
     }
     val tab by nav.homeTab
@@ -222,6 +222,14 @@ fun HomeScreen() {
                         Div()
                         NavRow("權限狀態", value = "${granted.first} / ${granted.second}") { nav.push(Screen.Permissions) }
                     }
+                    Section("外觀") {
+                        Padded {
+                            Segmented(
+                                listOf(app.xiaoweiba.data.BarTheme.SYSTEM to "跟系統", app.xiaoweiba.data.BarTheme.LIGHT to "淺色", app.xiaoweiba.data.BarTheme.DARK to "深色"),
+                                state.global.appTheme, Modifier.fillMaxWidth(), equal = true,
+                            ) { t -> Store.global { it.copy(appTheme = t) } }
+                        }
+                    }
                     Section("備份") {
                         NavRow("匯出全部") { exporter.launch(app.xiaoweiba.data.Backup.fileName()) }
                         Div()
@@ -237,7 +245,7 @@ fun HomeScreen() {
 @Composable
 private fun BottomBar(tab: Int, onSelect: (Int) -> Unit) {
     val items = listOf("App" to R.drawable.ic_grid, "剪貼板" to R.drawable.ic_clipboard, "設定" to R.drawable.ic_gear)
-    Column(Modifier.fillMaxWidth().background(Color.White)) {
+    Column(Modifier.fillMaxWidth().background(C.card)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().height(68.dp), verticalAlignment = Alignment.CenterVertically) {
             items.forEachIndexed { i, (label, icon) ->
@@ -271,7 +279,7 @@ private fun AppGrid(apps: List<app.xiaoweiba.data.TargetApp>) {
                 row.forEach { app ->
                     if (app != null) {
                         Column(
-                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(Color.White)
+                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(C.card)
                                 .clickable { nav.push(Screen.AppConfig(app.pkg)) }
                                 .alpha(if (app.active) 1f else 0.45f)
                                 .padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 12.dp),

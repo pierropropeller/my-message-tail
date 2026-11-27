@@ -249,7 +249,7 @@ fun ButtonCustomScreen(pkg: String) {
                     ButtonIcon.entries.forEach { ic ->
                         val on = s.icon == ic
                         Box(
-                            Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(12.dp)).background(if (on) C.accentBg else Color.White)
+                            Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(12.dp)).background(if (on) C.accentBg else C.card)
                                 .border(if (on) 2.dp else 1.dp, if (on) C.accent else C.border, RoundedCornerShape(12.dp))
                                 .clickable {
                                     if (ic == ButtonIcon.CUSTOM) pickIcon.launch(imageReq) else set { it.copy(icon = ic) }
@@ -324,7 +324,7 @@ fun ColorDialog(initial: Int, withAlpha: Boolean, onDismiss: () -> Unit, onPick:
         },
         confirmButton = { TextButton(onClick = { onPick(color); onDismiss() }) { Text("好", color = C.accent) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = C.ink2) } },
-        containerColor = Color.White,
+        containerColor = C.card,
     )
 }
 

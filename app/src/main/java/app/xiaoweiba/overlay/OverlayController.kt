@@ -75,7 +75,7 @@ class OverlayController(private val service: AutoSendService) {
         val marker = Health.marker(app?.pkg)
         if (visible && app!!.barOn) showBar(app, marker) else removeBar()
         if (visible && app!!.buttonOn) showButton(app, marker) else { closeClip(); removeButton() }
-        if (clip != null && clipPkg != app?.pkg) closeClip()
+        if (clip != null && (clipPkg != app?.pkg || (clipIme > 0 && A11yState.imeHeight.value == 0))) closeClip()
         renderDetect(app)
     }
 
@@ -232,13 +232,19 @@ class OverlayController(private val service: AutoSendService) {
             x = 0; y = area.height - h
         }
         if (runCatching { wm.addView(panel, lp) }.isFailure) return
-        clip = panel; clipPkg = pkg
+        clip = panel; clipPkg = pkg; clipIme = ime
         // Keep the button above the panel, showing ✕.
         button?.let { b ->
             b.closeMode = true
             buttonParams?.let { bp -> runCatching { wm.removeView(b); wm.addView(b, bp) } }
         }
     }
+
+    /** The target app is no longer in front (home, recents, another app). */
+    fun leftTarget() { closeClip() }
+
+    /** Keyboard height when the panel opened; the panel closes when that keyboard goes away. */
+    private var clipIme = 0
 
     private fun closeClip() {
         val p = clip ?: return

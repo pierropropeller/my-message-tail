@@ -210,7 +210,7 @@ fun DsAddressScreen() {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("即時預覽", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = C.ink2, modifier = Modifier.weight(1f))
-                Box(Modifier.height(32.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, C.border, RoundedCornerShape(10.dp)).background(Color.White)
+                Box(Modifier.height(32.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, C.border, RoundedCornerShape(10.dp)).background(C.card)
                     .clickable(enabled = !loading) {
                         loading = true
                         scope.launch { runCatching { DataHub.refreshLocation(force = true) }; loading = false }
@@ -401,7 +401,7 @@ fun DsWeatherScreen() {
         ModalBottomSheet(onDismissRequest = { sheet = false }, sheetState = sheetState, containerColor = C.bg) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("雨量地區", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = C.ink)
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (w.district.isBlank()) C.accentBg else Color.White)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (w.district.isBlank()) C.accentBg else C.card)
                     .border(if (w.district.isBlank()) 1.5.dp else 1.dp, if (w.district.isBlank()) C.accent else C.border, RoundedCornerShape(14.dp))
                     .clickable { set { it.copy(district = "") }; sheet = false }.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -415,7 +415,7 @@ fun DsWeatherScreen() {
                             list.forEach { d ->
                                 val on = w.district == d
                                 Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
-                                    .background(if (on) C.accentBg else Color.White)
+                                    .background(if (on) C.accentBg else C.card)
                                     .border(if (on) 1.5.dp else 1.dp, if (on) C.accent else C.border, RoundedCornerShape(12.dp))
                                     .clickable { set { it.copy(district = d) }; sheet = false }, contentAlignment = Alignment.Center) {
                                     Text(d, fontSize = 14.sp, color = if (on) C.accentInk else C.ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
