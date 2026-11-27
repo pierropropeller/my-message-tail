@@ -296,6 +296,17 @@ fun HealthClaudeScreen(pkg: String) {
             InputRow("狀態 API", url, onChange = { v -> url = v; Store.global { it.copy(claude = it.claude.copy(url = v)) } },
                 reset = { url = ClaudeCfg.DEFAULT_STATUS_URL; Store.global { it.copy(claude = it.claude.copy(url = ClaudeCfg.DEFAULT_STATUS_URL)) } })
         }
+        Section("要提醒的等級") {
+            ClaudeCfg.LEVELS.forEachIndexed { i, (key, name) ->
+                if (i > 0) Div()
+                ToggleRow(name, key in cfg.alertLevels) { v ->
+                    Store.global { it.copy(claude = it.claude.copy(alertLevels = if (v) it.claude.alertLevels + key else it.claude.alertLevels - key)) }
+                    if (cfg.enabled) scope.launch { Health.checkClaude() }
+                }
+            }
+            Div()
+            ToggleRow("按過「仍送出」當天不再問", cfg.oncePerDay) { v -> Store.global { it.copy(claude = it.claude.copy(oncePerDay = v)) } }
+        }
         Section(null) {
             Padded {
                 SecondaryButton(if (running) "檢查中…" else "立即檢查", Modifier.fillMaxWidth()) {

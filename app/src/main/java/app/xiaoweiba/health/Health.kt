@@ -184,8 +184,13 @@ object Health {
         val start = System.currentTimeMillis()
         val res = runCatching {
             val ind = JSONObject(Http.get(url)).optJSONObject("status")?.optString("indicator") ?: error("no indicator")
-            if (ind == "none") CheckResult(Level.OK, "正常・indicator = none", start)
-            else CheckResult(Level.FAIL, "有問題・indicator = $ind", start)
+            val cfg = Store.current.global.claude
+            val known = app.xiaoweiba.data.ClaudeCfg.LEVELS.any { it.first == ind }
+            when {
+                ind == "none" -> CheckResult(Level.OK, "正常・indicator = none", start)
+                known && ind !in cfg.alertLevels -> CheckResult(Level.OK, "$ind・設定為不提醒", start)
+                else -> CheckResult(Level.FAIL, "有問題・indicator = $ind", start)
+            }
         }.getOrElse {
             // Couldn't read the JSON: keep the previous result, don't blame Claude.
             _claude.value.copy(detail = if (_claude.value.level == Level.UNKNOWN) "讀不到狀態" else _claude.value.detail)

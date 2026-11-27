@@ -232,7 +232,18 @@ class OverlayController(private val service: AutoSendService) {
         if (!skipHealth) {
             when (Health.marker(app.pkg)) {
                 Marker.PROXY -> { toast.show(ToastKind.ERROR, "Proxy 異常", "仍送出") { send(app, true) }; return }
-                Marker.CLAUDE -> { toast.show(ToastKind.WARN, "Claude 異常", "仍送出") { send(app, true) }; return }
+                Marker.CLAUDE -> {
+                    val c = Store.current.global.claude
+                    val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                    // Already pressed 仍送出 today: don't ask again until tomorrow.
+                    if (!(c.oncePerDay && c.skipDay == today)) {
+                        toast.show(ToastKind.WARN, "Claude 異常", "仍送出") {
+                            Store.global { it.copy(claude = it.claude.copy(skipDay = today)) }
+                            send(app, true)
+                        }
+                        return
+                    }
+                }
                 null -> {}
             }
         }

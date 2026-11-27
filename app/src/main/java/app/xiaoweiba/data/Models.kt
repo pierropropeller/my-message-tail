@@ -409,8 +409,17 @@ data class ClaudeCfg(
     val url: String = DEFAULT_STATUS_URL,
     val timing: CheckTiming = CheckTiming.WITH_APP,
     val intervalMin: Int = 5,
+    /** Statuspage indicators that count as 異常 (none is always fine; unknown values always alert). */
+    val alertLevels: Set<String> = setOf("minor", "major", "critical"),
+    /** After 仍送出, don't ask again for the rest of the day. */
+    val oncePerDay: Boolean = true,
+    /** yyyy-MM-dd of the last 仍送出. */
+    val skipDay: String = "",
 ) {
-    companion object { const val DEFAULT_STATUS_URL = "https://status.claude.com/api/v2/status.json" }
+    companion object {
+        const val DEFAULT_STATUS_URL = "https://status.claude.com/api/v2/status.json"
+        val LEVELS = listOf("minor" to "Minor（輕微）", "major" to "Major（嚴重）", "critical" to "Critical（重大）")
+    }
 }
 
 @Serializable
