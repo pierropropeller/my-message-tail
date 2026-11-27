@@ -23,15 +23,6 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK
-        run: ./gradlew --no-daemon assembleDebug
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: autosign-debug-${{ github.run_number }}
-          path: app/build/outputs/apk/debug/*.apk
-
       - name: Decode release keystore
         id: keystore
         env:
@@ -44,6 +35,20 @@ jobs:
             echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "present=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Build debug APK
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ steps.keystore.outputs.present == 'true' && format('{0}/release.jks', runner.temp) || '' }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: autosign-debug-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/*.apk
 
       - name: Build release APK
         if: steps.keystore.outputs.present == 'true'
@@ -84,7 +89,7 @@ jobs:
             Built from `${{ github.ref_name }}` @ ${{ env.SHORT_SHA }}.
 
             - **autosign-0.1.${{ github.run_number }}-release.apk**: the one to install day to day.
-            - **autosign-0.1.${{ github.run_number }}-debug.apk**: debug build, installs side by side as a separate app.
+            - **autosign-0.1.${{ github.run_number }}-debug.apk**: debug build, same app and key as release, so either one installs over the other.
 
-            Both are signed with fixed keys, so a newer build installs over the old one.
+            Both are signed with the release key, so a newer build installs over the old one.
           files: dist/*.apk

@@ -42,9 +42,10 @@ android {
 
     buildTypes {
         getByName("debug") {
-            applicationIdSuffix = ".debug"
+            // Same applicationId and (on CI) the same release key, so debug and release install over each other.
             versionNameSuffix = "-debug"
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (System.getenv("RELEASE_KEYSTORE_PATH").isNullOrBlank()) signingConfigs.getByName("debug")
+            else signingConfigs.getByName("release")
         }
         getByName("release") {
             isMinifyEnabled = true
