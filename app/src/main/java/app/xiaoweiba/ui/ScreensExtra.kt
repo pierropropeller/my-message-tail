@@ -541,6 +541,8 @@ fun TtsScreen(pkg: String) {
         Section(null) {
             ToggleRow("媒體音量 0 時不朗讀", t.skipMuted) { v -> set { it.copy(skipMuted = v) } }
             Div()
+            ToggleRow("朗讀前先捲到最底", t.scrollBottom) { v -> set { it.copy(scrollBottom = v) } }
+            Div()
             LabeledRow("最多等") {
                 Segmented(listOf(1 to "1 分", 3 to "3 分", 5 to "5 分"), t.maxMin) { v -> set { it.copy(maxMin = v) } }
             }

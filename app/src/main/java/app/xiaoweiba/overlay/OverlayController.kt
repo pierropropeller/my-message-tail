@@ -409,6 +409,7 @@ class OverlayController(private val service: AutoSendService) {
                 if (goneSince == 0L) goneSince = now
                 if (now - goneSince < 1500) continue
                 if (cfg.skipMuted && mediaMuted()) return@launch
+                if (cfg.scrollBottom) scrollToBottom(pkg, cfg)
                 val key = NodeFinder.findLowest(service.targetRoot(pkg), reads)
                 val target = key?.let { NodeFinder.clickable(it) }
                 if (target != null && target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)) vibrate(15)
@@ -416,6 +417,46 @@ class OverlayController(private val service: AutoSendService) {
                 return@launch
             }
         }
+    }
+
+    /**
+     * Bring the newest reply into view. Only accessibility scroll actions on the app's own list,
+     * never a swipe gesture, and only while that app is the active window (so nothing can land
+     * on recents / home and close an app).
+     */
+    private suspend fun scrollToBottom(pkg: String, cfg: app.xiaoweiba.data.TtsCfg) {
+        fun front() = A11yState.anyForeground.value == pkg && service.rootInActiveWindow?.packageName?.toString() == pkg
+        if (!front()) return
+        NodeFinder.find(service.targetRoot(pkg), cfg.jumps())?.takeIf { it.isVisibleToUser }?.let { n ->
+            NodeFinder.clickable(n)?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+            kotlinx.coroutines.delay(600)
+        }
+        val down = android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id
+        val fwd = android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        repeat(25) {
+            if (!front()) return
+            val list = NodeFinder.mainScroller(service.targetRoot(pkg)) ?: return
+            val ids = list.actionList.map { it.id }
+            // SCROLL_DOWN says the direction outright; FORWARD is the fallback. Neither offered = already at the end.
+            val act = when { down in ids -> down; fwd in ids -> fwd; else -> return }
+            val before = firstChildTop(list)
+            if (!list.performAction(act)) return
+            kotlinx.coroutines.delay(250)
+            if (act == fwd && before != null) {
+                // Some chat lists are upside down: "forward" goes to older messages. Undo and stop.
+                list.refresh()
+                val after = firstChildTop(list)
+                if (after != null && after > before) {
+                    list.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                    return
+                }
+            }
+        }
+    }
+
+    private fun firstChildTop(list: android.view.accessibility.AccessibilityNodeInfo): Int? {
+        val c = (0 until list.childCount).firstNotNullOfOrNull { list.getChild(it) } ?: return null
+        val r = android.graphics.Rect(); c.getBoundsInScreen(r); return r.top
     }
 
     private fun mediaMuted(): Boolean {

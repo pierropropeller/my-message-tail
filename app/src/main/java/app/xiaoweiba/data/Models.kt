@@ -171,7 +171,12 @@ data class TtsCfg(
     val skipMuted: Boolean = true,
     /** Give up after this many minutes. */
     val maxMin: Int = 3,
+    /** Scroll the conversation to the end first, so the newest reply's key is the lowest one. */
+    val scrollBottom: Boolean = true,
+    /** A "jump to latest" button, pressed first when there is one. */
+    val jumpLabel: String = "Scroll to bottom, Jump to bottom, Scroll to latest, 捲到底部, 跳到最新, 回到底部",
 ) {
+    fun jumps() = split(jumpLabel)
     fun stops() = split(stopLabel)
     fun reads() = split(readLabel)
     private fun split(s: String) = s.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }

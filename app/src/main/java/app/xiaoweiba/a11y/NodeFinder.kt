@@ -30,6 +30,22 @@ object NodeFinder {
         }
     }
 
+    /** The biggest visible scrollable view (the conversation list). */
+    fun mainScroller(root: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        var best: AccessibilityNodeInfo? = null
+        var bestArea = 0L
+        val r = android.graphics.Rect()
+        walk(root) { n ->
+            if (n.isScrollable && n.isVisibleToUser) {
+                n.getBoundsInScreen(r)
+                val a = r.width().toLong() * r.height()
+                if (a > bestArea) { bestArea = a; best = n }
+            }
+            true
+        }
+        return best
+    }
+
     /** The visible match lowest on screen (e.g. the read-aloud key of the newest reply). */
     fun findLowest(root: AccessibilityNodeInfo?, labels: List<String>): AccessibilityNodeInfo? {
         if (labels.isEmpty()) return null
