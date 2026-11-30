@@ -439,14 +439,15 @@ class OverlayController(private val service: AutoSendService) {
             val ids = list.actionList.map { it.id }
             // SCROLL_DOWN says the direction outright; FORWARD is the fallback. Neither offered = already at the end.
             val act = when { down in ids -> down; fwd in ids -> fwd; else -> return }
-            val before = firstChildTop(list)
+            val before = childTops(list)
             if (!list.performAction(act)) return
             kotlinx.coroutines.delay(250)
-            if (act == fwd && before != null) {
+            if (act == fwd && before.isNotEmpty()) {
                 // Some chat lists are upside down: "forward" goes to older messages. Undo and stop.
                 list.refresh()
-                val after = firstChildTop(list)
-                if (after != null && after > before) {
+                val after = childTops(list)
+                val moved = before.keys.firstOrNull { it in after }?.let { k -> after.getValue(k) - before.getValue(k) }
+                if (moved != null && moved > 0) {
                     list.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
                     return
                 }
@@ -454,9 +455,16 @@ class OverlayController(private val service: AutoSendService) {
         }
     }
 
-    private fun firstChildTop(list: android.view.accessibility.AccessibilityNodeInfo): Int? {
-        val c = (0 until list.childCount).firstNotNullOfOrNull { list.getChild(it) } ?: return null
-        val r = android.graphics.Rect(); c.getBoundsInScreen(r); return r.top
+    /** (signature, top) of each child of the list, to see which way it moved. */
+    private fun childTops(list: android.view.accessibility.AccessibilityNodeInfo): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        val r = android.graphics.Rect()
+        for (i in 0 until list.childCount) {
+            val c = list.getChild(i) ?: continue
+            val sig = (c.text ?: c.contentDescription)?.toString()?.take(40) ?: continue
+            c.getBoundsInScreen(r); out[sig] = r.top
+        }
+        return out
     }
 
     private fun mediaMuted(): Boolean {
