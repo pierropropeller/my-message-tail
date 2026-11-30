@@ -45,9 +45,12 @@ jobs:
         run: ./gradlew --no-daemon assembleDebug
 
       - name: Upload debug APK
+        # The release below is what gets installed; a full artifact quota must not block it.
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: autosign-debug-${{ github.run_number }}
+          retention-days: 3
           path: app/build/outputs/apk/debug/*.apk
 
       - name: Build release APK
@@ -61,9 +64,11 @@ jobs:
 
       - name: Upload release APK
         if: steps.keystore.outputs.present == 'true'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: autosign-release-${{ github.run_number }}
+          retention-days: 3
           path: app/build/outputs/apk/release/*.apk
 
       # Publish a GitHub Release with both APKs on every push to main,
