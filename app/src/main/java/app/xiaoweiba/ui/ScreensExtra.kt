@@ -134,7 +134,8 @@ fun RoutineScreen() {
     val r = state.global.calendar.routine
     fun set(f: (RoutineCfg) -> RoutineCfg) = Store.global { it.copy(calendar = it.calendar.copy(routine = f(it.calendar.routine))) }
     val skip = remember(state, snap.weather) { DataHub.routineSkip() }
-    val rows = remember(state, skip) { CalendarSource.todayRows(ctx, state.global.calendar, skip) }
+    val half = remember(state, snap.weather) { DataHub.routineHalf() }
+    val rows = remember(state, skip, half) { CalendarSource.todayRows(ctx, state.global.calendar, skip, half?.first) }
     var ver by remember { mutableStateOf(0) }
     Page("固定行程", onBack = { nav.pop() }) {
         Section(null) { ToggleRow("啟用", r.enabled) { v -> set { it.copy(enabled = v) } } }
@@ -179,14 +180,28 @@ fun RoutineScreen() {
             }
         }
         Section("這些情況今天跳過") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("行事曆有這些字", fontSize = 15.sp, color = C.ink)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    r.keywords.forEach { k -> RemovableChip(k) { set { it.copy(keywords = it.keywords - k) } } }
-                    AddChip { v -> set { it.copy(keywords = (it.keywords + v).distinct()) } }
+            @Composable
+            fun Words(title: String, words: List<String>, put: (RoutineCfg, List<String>) -> RoutineCfg) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(title, fontSize = 15.sp, color = C.ink)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        words.forEach { k -> RemovableChip(k) { set { put(it, words - k) } } }
+                        AddChip { v -> set { put(it, (words + v).distinct()) } }
+                    }
                 }
+                Div()
+            }
+            // Same order as the check: 上午 / 下午 first, 全日 only when neither half matched.
+            Words("行事曆有這些字：上午跳過", r.amKeywords) { c, l -> c.copy(amKeywords = l) }
+            Words("行事曆有這些字：下午跳過", r.pmKeywords) { c, l -> c.copy(pmKeywords = l) }
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("上午／下午分界", fontSize = 15.sp, color = C.ink, modifier = Modifier.weight(1f))
+                var noon by remember { mutableStateOf(r.noon) }
+                XTextField(noon, { v -> noon = v; if (parseHm(v) != null) set { it.copy(noon = v) } }, Modifier.width(76.dp),
+                    keyboard = androidx.compose.ui.text.input.KeyboardType.Text)
             }
             Div()
+            Words("行事曆有這些字：全日跳過", r.keywords) { c, l -> c.copy(keywords = l) }
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("天氣警告生效中", fontSize = 15.sp, color = C.ink)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,6 +218,12 @@ fun RoutineScreen() {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("固定行程跳過", fontSize = 15.sp, color = C.ink, modifier = Modifier.weight(1f))
                     Tag(skip, Color(0xFFE6EEF8), Color(0xFF2D5B8A))
+                }
+                if (rows.isNotEmpty()) Div()
+            } else if (half != null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (half.first == CalendarSource.Half.AM) "上午固定行程跳過" else "下午固定行程跳過", fontSize = 15.sp, color = C.ink, modifier = Modifier.weight(1f))
+                    Tag(half.second, Color(0xFFE6EEF8), Color(0xFF2D5B8A))
                 }
                 if (rows.isNotEmpty()) Div()
             }

@@ -425,7 +425,15 @@ class OverlayController(private val service: AutoSendService) {
      * on recents / home and close an app).
      */
     private suspend fun scrollToBottom(pkg: String, cfg: app.xiaoweiba.data.TtsCfg) {
-        fun front() = A11yState.anyForeground.value == pkg && service.rootInActiveWindow?.packageName?.toString() == pkg
+        val conv = Store.current.app(pkg)?.convLabels.orEmpty()
+        // Only on the chat itself: the app must be the active window AND show its conversation page
+        // (the same labels used for 只在對話頁顯示), not settings / memory / any other page of the app.
+        fun front(): Boolean {
+            if (A11yState.anyForeground.value != pkg) return false
+            val root = service.rootInActiveWindow ?: return false
+            if (root.packageName?.toString() != pkg) return false
+            return conv.isEmpty() || NodeFinder.find(root, conv) != null
+        }
         if (!front()) return
         NodeFinder.find(service.targetRoot(pkg), cfg.jumps())?.takeIf { it.isVisibleToUser }?.let { n ->
             NodeFinder.clickable(n)?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)

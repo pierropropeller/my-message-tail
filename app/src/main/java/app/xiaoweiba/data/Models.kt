@@ -337,6 +337,11 @@ data class RoutineCfg(
     /** 1 = Monday … 7 = Sunday */
     val days: Set<Int> = setOf(1, 2, 3, 4, 5),
     val keywords: List<String> = listOf("A.L", "M.C"),
+    /** Half-day leave: checked first; a match skips only that half (both = whole day). */
+    val amKeywords: List<String> = listOf("AM AL", "AM A.L"),
+    val pmKeywords: List<String> = listOf("PM AL", "PM A.L"),
+    /** Items before this time are 上午, from it on 下午. */
+    val noon: String = "13:00",
     val warnCodes: Set<String> = setOf("TC8", "TC9", "TC10", "WRAINB"),
     val holiday: Boolean = true,
 )

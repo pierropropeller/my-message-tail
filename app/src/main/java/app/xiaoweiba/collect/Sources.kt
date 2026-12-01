@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import app.xiaoweiba.data.AddressCfg
 import app.xiaoweiba.data.CalendarCfg
+import app.xiaoweiba.data.RoutineCfg
 import app.xiaoweiba.data.LastAppCfg
 import app.xiaoweiba.data.MusicCfg
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -130,8 +131,13 @@ object CalendarSource {
     fun routineSkip(context: Context, cfg: CalendarCfg, activeCodes: Set<String>, ruleName: (String) -> String): String? {
         val r = cfg.routine
         val today = todayAll(context)
-        val kw = r.keywords.filter { it.isNotBlank() }
-        today.forEach { i -> kw.firstOrNull { i.title.contains(it, ignoreCase = true) }?.let { return it } }
+        val (am, pm) = halfWords(today.map { it.title }, r)
+        if (am != null && pm != null) return "$am／$pm"
+        // Like the old Tasker flow: AM / PM words first; only without them do the full-day words count.
+        if (am == null && pm == null) {
+            val kw = r.keywords.filter { it.isNotBlank() }
+            today.forEach { i -> kw.firstOrNull { i.title.contains(it, ignoreCase = true) }?.let { return it } }
+        }
         r.warnCodes.firstOrNull { it in activeCodes }?.let { return ruleName(it) }
         if (r.holiday) {
             val hol = calendars(context).filter { isHolidayCal(it.name) }.map { it.id }.toSet()
@@ -139,6 +145,25 @@ object CalendarSource {
         }
         return null
     }
+
+    private fun halfWords(titles: List<String>, r: RoutineCfg): Pair<String?, String?> {
+        fun hit(words: List<String>) = titles.firstNotNullOfOrNull { t -> words.firstOrNull { it.isNotBlank() && t.contains(it, ignoreCase = true) } }
+        return hit(r.amKeywords) to hit(r.pmKeywords)
+    }
+
+    /** Half-day leave today: (AM or PM, the matching word). Null when none or both (both = whole day, see [routineSkip]). */
+    fun routineHalf(context: Context, cfg: CalendarCfg): Pair<Half, String>? {
+        val r = cfg.routine
+        if (!r.enabled) return null
+        val (am, pm) = halfWords(todayAll(context).map { it.title }, r)
+        return when {
+            am != null && pm == null -> Half.AM to am
+            pm != null && am == null -> Half.PM to pm
+            else -> null
+        }
+    }
+
+    enum class Half { AM, PM }
 
     fun weekday(): Int = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK).let { (it + 5) % 7 + 1 }
 
@@ -151,20 +176,24 @@ object CalendarSource {
     }
 
     /** Today's 固定行程 as events (empty when off, not a chosen weekday, or skipped). */
-    fun routineToday(cfg: CalendarCfg, skip: String?): List<EventNow> {
+    fun routineToday(cfg: CalendarCfg, skip: String?, half: Half? = null): List<EventNow> {
         val r = cfg.routine
         if (!r.enabled || weekday() !in r.days || skip != null) return emptyList()
         val start = dayStart(0)
-        return r.items.mapNotNull { it -> parseHm(it.time)?.let { m -> EventNow(it.name, start + m * 60_000L, start + m * 60_000L + 60_000L) } }
+        val cut = parseHm(r.noon) ?: (13 * 60)
+        return r.items
+            .mapNotNull { it -> parseHm(it.time)?.let { m -> m to it } }
+            .filter { (m, _) -> when (half) { Half.AM -> m >= cut; Half.PM -> m < cut; null -> true } }
+            .map { (m, it) -> EventNow(it.name, start + m * 60_000L, start + m * 60_000L + 60_000L) }
             .sortedBy { it.begin }
     }
 
     data class Row(val begin: Long, val title: String, val routine: Boolean)
 
     /** "今天" list on the 固定行程 page: routine + today's calendar events, by time. */
-    fun todayRows(context: Context, cfg: CalendarCfg, skip: String?): List<Row> {
+    fun todayRows(context: Context, cfg: CalendarCfg, skip: String?, half: Half? = null): List<Row> {
         val cal = todayAll(context).filter { !it.allDay && it.calId !in cfg.excluded }.map { Row(it.begin, it.title, false) }
-        val rt = routineToday(cfg, skip).map { Row(it.begin, it.title, true) }
+        val rt = routineToday(cfg, skip, half).map { Row(it.begin, it.title, true) }
         return (cal + rt).distinctBy { it.title to it.begin }.sortedBy { it.begin }
     }
 

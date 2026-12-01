@@ -298,9 +298,12 @@ object DataHub {
     // ---- calendar ----
     fun refreshCalendar() {
         val cfg = Store.current.global.calendar
-        val e = if (cfg.enabled) CalendarSource.next(ctx, cfg, CalendarSource.routineToday(cfg, routineSkip())) else null
+        val e = if (cfg.enabled) CalendarSource.next(ctx, cfg, CalendarSource.routineToday(cfg, routineSkip(), routineHalf()?.first)) else null
         _snap.update { it.copy(event = e) }
     }
+
+    /** Half-day leave today (only that half of 固定行程 is skipped), or null. */
+    fun routineHalf(): Pair<CalendarSource.Half, String>? = CalendarSource.routineHalf(ctx, Store.current.global.calendar)
 
     /** Why today's 固定行程 is skipped, or null. */
     fun routineSkip(): String? {
