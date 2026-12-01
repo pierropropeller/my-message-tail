@@ -11,6 +11,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
+        app.xiaoweiba.data.PasteLog.init(this)
         DataHub.init(this)
         Health.init(this)
         val nm = getSystemService(NotificationManager::class.java)

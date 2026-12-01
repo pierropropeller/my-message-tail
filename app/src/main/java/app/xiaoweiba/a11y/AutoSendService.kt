@@ -1,5 +1,6 @@
 package app.xiaoweiba.a11y
 
+import app.xiaoweiba.data.PasteLog
 import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -169,24 +170,31 @@ class AutoSendService : AccessibilityService() {
 
     /** 剪貼板: put [text] into the target's input at the cursor, without sending. */
     suspend fun insertText(pkg: String, text: String): Boolean {
+        val t = PasteLog.Trace(pkg, "剪貼板")
         val cm = getSystemService(ClipboardManager::class.java)
         var input = NodeFinder.findEditable(targetRoot(pkg))
         var tries = 0
         while (input == null && tries++ < 3) { delay(150); input = NodeFinder.findEditable(targetRoot(pkg)) }
         cm?.setPrimaryClip(ClipData.newPlainText("Autosign", text))
-        val field = input ?: return false
+        t += "目前畫面：${rootInActiveWindow?.packageName ?: "讀不到"}"
+        val field = input ?: run { t += "找不到輸入框（試了 ${tries} 次）"; return t.done(false) }
+        t += "輸入框：${describe(field)}"
         field.refresh()
         val before = if (field.isShowingHintText) "" else field.text?.toString().orEmpty()
-        fun squash(t: String) = t.filterNot { it.isWhitespace() }
+        fun squash(x: String) = x.filterNot { it.isWhitespace() }
         val want = squash(before).length + squash(text).length
-        field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        if (field.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
+        t += "聚焦：${field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)}"
+        val pasteOk = field.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        t += "貼上動作：${if (pasteOk) "接受" else "被拒"}"
+        if (pasteOk) {
             repeat(6) {
                 delay(120)
                 field.refresh()
                 val now = if (field.isShowingHintText) "" else field.text?.toString().orEmpty()
-                if (squash(now).length >= want && squash(now).contains(squash(text))) return true
+                if (squash(now).length >= want && squash(now).contains(squash(text))) { t += "內容已出現（${(it + 1) * 120}ms）"; return t.done(true) }
             }
+            val now = if (field.isShowingHintText) "" else field.text?.toString().orEmpty()
+            t += "等了 720ms 內容仍未出現（現有 ${now.length} 字，原本 ${before.length} 字）"
         }
         // Paste didn't land: write the text in at the cursor instead.
         field.refresh()
@@ -197,11 +205,22 @@ class AutoSendService : AccessibilityService() {
         val ok = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, next)
         })
+        t += "改用直接寫入：${if (ok) "成功" else "被拒"}（游標 $s–$e）"
         if (ok) field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, s + text.length)
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, s + text.length)
         })
-        return ok
+        return t.done(ok)
+    }
+
+    private fun describe(n: AccessibilityNodeInfo): String {
+        val cls = n.className?.toString()?.substringAfterLast('.') ?: "?"
+        val acts = n.actionList.map { it.id }
+        fun has(id: Int) = id in acts
+        return "$cls" +
+            (n.viewIdResourceName?.let { " #${it.substringAfterLast('/')}" } ?: "") +
+            "，可編輯=${n.isEditable}，可見=${n.isVisibleToUser}" +
+            "，支援貼上=${has(AccessibilityNodeInfo.ACTION_PASTE)}，支援寫入=${has(AccessibilityNodeInfo.ACTION_SET_TEXT)}"
     }
 
     /** Paste [payload] into the target's input and press its send key (spec 5.1). */
@@ -219,7 +238,10 @@ class AutoSendService : AccessibilityService() {
             input = NodeFinder.findEditable(root)
         }
         cm?.setPrimaryClip(ClipData.newPlainText("Autosign", payload))
-        val field = input ?: return SendResult.PASTE_FAILED
+        val t = PasteLog.Trace(app.pkg, "發送")
+        t += "目前畫面：${rootInActiveWindow?.packageName ?: "讀不到"}"
+        val field = input ?: run { t += "找不到輸入框（試了 ${tries} 次）"; t.done(false); return SendResult.PASTE_FAILED }
+        t += "輸入框：${describe(field)}"
         field.refresh()
         val existing = if (field.isShowingHintText) "" else field.text?.toString().orEmpty()
         // The format's lead (default two line breaks + "— ") already separates it from what was typed.
@@ -241,12 +263,17 @@ class AutoSendService : AccessibilityService() {
             }
             return false
         }
-        var pasted = field.performAction(AccessibilityNodeInfo.ACTION_PASTE) && landed()
+        val pasteOk = field.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        t += "貼上動作：${if (pasteOk) "接受" else "被拒"}"
+        var pasted = pasteOk && landed()
+        if (pasteOk) t += if (pasted) "內容已出現" else "等了 900ms 內容仍未出現（找「$probe」）"
         if (!pasted) {
             pasted = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, existing + toInsert)
             })
+            t += "改用直接寫入：${if (pasted) "成功" else "被拒"}"
         }
+        t.done(pasted)
         cm?.setPrimaryClip(ClipData.newPlainText("Autosign", payload))
         if (!pasted) return SendResult.PASTE_FAILED
         if (!app.autoSend) return SendResult.PASTED

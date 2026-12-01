@@ -213,7 +213,7 @@ class OverlayController(private val service: AutoSendService) {
             onPick = { text ->
                 closeClip()
                 service.scope.launch {
-                    if (service.insertText(pkg, text)) vibrate(20) else toast.show(ToastKind.ERROR, "貼不上，已複製")
+                    if (service.insertText(pkg, text)) vibrate(20) else toast.show(ToastKind.ERROR, "貼不上，已複製", "原因") { openPasteLog() }
                 }
             },
             onClose = { closeClip() },
@@ -372,7 +372,7 @@ class OverlayController(private val service: AutoSendService) {
                 SendResult.SENT -> { vibrate(30); sentLastApp?.let { DataHub.markLastAppSent(it) }; toast.show(ToastKind.OK, "已送出") }
                 SendResult.PASTED -> { vibrate(30); sentLastApp?.let { DataHub.markLastAppSent(it) }; toast.show(ToastKind.OK, "已貼上") }
                 SendResult.NO_SEND_KEY -> toast.show(ToastKind.WARN, "找不到發送鍵", "偵測") { A11yState.detectPkg.value = app.pkg }
-                SendResult.PASTE_FAILED -> toast.show(ToastKind.ERROR, "貼不上，已複製")
+                SendResult.PASTE_FAILED -> toast.show(ToastKind.ERROR, "貼不上，已複製", "原因") { openPasteLog() }
             }
         }
     }
@@ -424,6 +424,11 @@ class OverlayController(private val service: AutoSendService) {
      * never a swipe gesture, and only while that app is the active window (so nothing can land
      * on recents / home and close an app).
      */
+    private fun openPasteLog() {
+        ctx.startActivity(Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_PASTE_LOG, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    }
+
     private suspend fun scrollToBottom(pkg: String, cfg: app.xiaoweiba.data.TtsCfg) {
         val conv = Store.current.app(pkg)?.convLabels.orEmpty()
         // Only on the chat itself: the app must be the active window AND show its conversation page

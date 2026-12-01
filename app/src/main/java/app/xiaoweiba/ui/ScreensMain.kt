@@ -230,6 +230,9 @@ fun HomeScreen() {
                             ) { t -> Store.global { it.copy(appTheme = t) } }
                         }
                     }
+                    Section("排查") {
+                        NavRow("貼上紀錄") { nav.push(Screen.PasteLog) }
+                    }
                     Section("備份") {
                         NavRow("匯出全部") { exporter.launch(app.xiaoweiba.data.Backup.fileName()) }
                         Div()

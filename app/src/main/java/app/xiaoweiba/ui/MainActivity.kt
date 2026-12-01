@@ -25,6 +25,9 @@ class MainActivity : ComponentActivity() {
                 Nav(if (Store.current.global.onboarded) Screen.Home else Screen.Onboarding(1)).also {
                     nav = it
                     it.homeTab.intValue = intent?.getIntExtra(EXTRA_TAB, 0) ?: 0
+                    if (intent?.getBooleanExtra(EXTRA_PASTE_LOG, false) == true && Store.current.global.onboarded) {
+                        it.homeTab.intValue = 2; it.push(Screen.PasteLog)
+                    }
                 }
             }
             XTheme {
@@ -41,9 +44,12 @@ class MainActivity : ComponentActivity() {
         val tab = intent.getIntExtra(EXTRA_TAB, -1)
         val n = nav ?: return
         if (tab >= 0 && Store.current.global.onboarded) { n.replaceAll(Screen.Home); n.homeTab.intValue = tab }
+        if (intent.getBooleanExtra(EXTRA_PASTE_LOG, false) && Store.current.global.onboarded) {
+            n.replaceAll(Screen.Home); n.homeTab.intValue = 2; n.push(Screen.PasteLog)
+        }
     }
 
-    companion object { const val EXTRA_TAB = "tab" }
+    companion object { const val EXTRA_TAB = "tab"; const val EXTRA_PASTE_LOG = "paste_log" }
 
     override fun onResume() {
         super.onResume()
@@ -78,6 +84,7 @@ fun Router(s: Screen) {
         Screen.DsBattery -> DsBatteryScreen()
         Screen.DsLastApp -> DsLastAppScreen()
         Screen.Routine -> RoutineScreen()
+        Screen.PasteLog -> PasteLogScreen()
         Screen.WeatherNotify -> WeatherNotifyScreen()
         is Screen.ProxyAuto -> ProxyAutoScreen(s.pkg)
         is Screen.Tts -> TtsScreen(s.pkg)
