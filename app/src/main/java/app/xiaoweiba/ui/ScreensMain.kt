@@ -238,6 +238,8 @@ fun HomeScreen() {
                         Div()
                         NavRow("匯入全部") { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }
                     }
+                    val ver = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?" }
+                    Text("Autosign $ver", fontSize = 13.sp, color = C.ink3, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         }
