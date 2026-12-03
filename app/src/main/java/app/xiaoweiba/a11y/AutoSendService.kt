@@ -169,15 +169,45 @@ class AutoSendService : AccessibilityService() {
     }
 
     /** 剪貼板: put [text] into the target's input at the cursor, without sending. */
+    /**
+     * The target's text box. After switching keyboards or coming back from a picker the cached
+     * node tree can be stale, so each retry drops the cache, refreshes, and looks in every window
+     * of the app plus the system-wide input focus. A box that is editable but momentarily reported
+     * as not visible is still used as a last resort.
+     */
+    private suspend fun findInput(pkg: String, t: PasteLog.Trace?): AccessibilityNodeInfo? {
+        var loose: AccessibilityNodeInfo? = null
+        for (attempt in 0 until 8) {
+            if (attempt > 0) {
+                delay(if (attempt < 3) 150L else 250L)
+                if (android.os.Build.VERSION.SDK_INT >= 34) runCatching { clearCache() }
+            }
+            // 1) Whatever holds input focus anywhere, if it belongs to the app.
+            runCatching { findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
+                ?.takeIf { it.isEditable && it.packageName?.toString() == pkg }?.let { f ->
+                    f.refresh(); if (attempt > 0) t?.plusAssign("第 ${attempt + 1} 次才找到（輸入焦點）"); return f
+                }
+            // 2) Every window of the app, then the active one.
+            val ws = runCatching { windows }.getOrDefault(emptyList())
+            val roots = ws.mapNotNull { w -> w.root?.takeIf { it.packageName?.toString() == pkg } } +
+                listOfNotNull(rootInActiveWindow?.takeIf { it.packageName?.toString() == pkg })
+            for (r in roots) {
+                r.refresh()
+                NodeFinder.findEditable(r)?.let { if (attempt > 0) t?.plusAssign("第 ${attempt + 1} 次才找到"); return it }
+                if (loose == null) NodeFinder.walk(r) { n -> if (n.isEditable) { loose = n; false } else true }
+            }
+            if (attempt == 0) t?.plusAssign("視窗：${ws.size} 個，屬於此 app 的 ${roots.size} 個")
+        }
+        loose?.let { it.refresh(); t?.plusAssign("只找到標為不可見的輸入框，照用"); return it }
+        return null
+    }
+
     suspend fun insertText(pkg: String, text: String): Boolean {
         val t = PasteLog.Trace(pkg, "剪貼板")
         val cm = getSystemService(ClipboardManager::class.java)
-        var input = NodeFinder.findEditable(targetRoot(pkg))
-        var tries = 0
-        while (input == null && tries++ < 3) { delay(150); input = NodeFinder.findEditable(targetRoot(pkg)) }
         cm?.setPrimaryClip(ClipData.newPlainText("Autosign", text))
         t += "目前畫面：${rootInActiveWindow?.packageName ?: "讀不到"}"
-        val field = input ?: run { t += "找不到輸入框（試了 ${tries} 次）"; return t.done(false) }
+        val field = findInput(pkg, t) ?: run { t += "找不到輸入框（試了 8 次）"; return t.done(false) }
         t += "輸入框：${describe(field)}"
         field.refresh()
         val before = if (field.isShowingHintText) "" else field.text?.toString().orEmpty()
@@ -226,21 +256,13 @@ class AutoSendService : AccessibilityService() {
     /** Paste [payload] into the target's input and press its send key (spec 5.1). */
     suspend fun send(app: TargetApp, payload: String): SendResult {
         val cm = getSystemService(ClipboardManager::class.java)
-        var root = targetRoot(app.pkg)
         // Nothing new to add: just press send.
         if (payload.isEmpty()) return if (app.autoSend) pressSend(app) else SendResult.PASTED
-        // The input can be missing for a moment (keyboard opening, list re-layout): look again a few times.
-        var input = NodeFinder.findEditable(root)
-        var tries = 0
-        while (input == null && tries++ < 4) {
-            delay(200)
-            root = targetRoot(app.pkg)
-            input = NodeFinder.findEditable(root)
-        }
         cm?.setPrimaryClip(ClipData.newPlainText("Autosign", payload))
         val t = PasteLog.Trace(app.pkg, "發送")
         t += "目前畫面：${rootInActiveWindow?.packageName ?: "讀不到"}"
-        val field = input ?: run { t += "找不到輸入框（試了 ${tries} 次）"; t.done(false); return SendResult.PASTE_FAILED }
+        // The input can be missing for a moment (keyboard opening, list re-layout, stale cache).
+        val field = findInput(app.pkg, t) ?: run { t += "找不到輸入框（試了 8 次）"; t.done(false); return SendResult.PASTE_FAILED }
         t += "輸入框：${describe(field)}"
         field.refresh()
         val existing = if (field.isShowingHintText) "" else field.text?.toString().orEmpty()
