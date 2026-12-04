@@ -19,6 +19,7 @@ import app.xiaoweiba.data.TargetApp
 import app.xiaoweiba.health.Health
 import app.xiaoweiba.overlay.OverlayController
 import app.xiaoweiba.service.StatusService
+import app.xiaoweiba.service.Wake
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,9 +47,7 @@ class AutoSendService : AccessibilityService() {
         A11yState.service = this
         A11yState.connected.value = true
         imePackages = LastAppSource.imes(this)
-        DataHub.start()
-        Health.start()
-        StatusService.start(this)
+        if (!Store.current.global.onDemand) Wake.enter(this)
         overlay = OverlayController(this).also { it.start() }
         schedule(0)
     }
@@ -102,6 +101,7 @@ class AutoSendService : AccessibilityService() {
         A11yState.imeHeight.value = ime
         if (pkg == null) return
         if (pkg == packageName) {
+            Wake.enter(this)
             // Our settings screen is in front: hide overlays.
             setState(null, page = false, conv = false, immediate = true)
             return
@@ -110,6 +110,8 @@ class AutoSendService : AccessibilityService() {
         val app = Store.current.app(pkg)
         if (pkg != lastAppPkg && app == null) DataHub.refreshLastApp()
         lastAppPkg = pkg
+        if (app != null && app.active) Wake.enter(this)
+        else if (pkg !in imePackages && pkg != "com.android.systemui") Wake.leave(this)
         if (app == null || !app.active) {
             setState(null, page = false, conv = false, immediate = true)
             return
@@ -353,7 +355,7 @@ class AutoSendService : AccessibilityService() {
         A11yState.connected.value = false
         A11yState.foreground.value = null
         A11yState.pageOk.value = false
-        DataHub.stop()
+        // Background work is owned by Wake now (it keeps running in 常駐 mode).
         scope.cancel()
     }
 }

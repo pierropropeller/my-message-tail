@@ -77,7 +77,12 @@ class StatusService : Service() {
     companion object {
         fun start(context: Context) {
             if (Store.current.apps.none { it.active }) return
+            if (Store.current.global.onDemand && !Wake.awake) return
             runCatching { ContextCompat.startForegroundService(context, Intent(context, StatusService::class.java)) }
+        }
+
+        fun stop(context: Context) {
+            runCatching { context.stopService(Intent(context, StatusService::class.java)) }
         }
     }
 }

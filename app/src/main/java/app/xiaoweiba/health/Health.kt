@@ -67,6 +67,8 @@ object Health {
 
     fun init(context: Context) { ctx = context.applicationContext }
 
+    fun stop() { job?.cancel(); job = null }
+
     fun start() {
         if (job?.isActive == true) return
         job = scope.launch {

@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         nav?.let { it.resumeTick.intValue++ }
-        StatusService.start(this)
+        app.xiaoweiba.service.Wake.enter(this)
     }
 }
 

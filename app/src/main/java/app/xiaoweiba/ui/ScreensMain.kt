@@ -230,6 +230,17 @@ fun HomeScreen() {
                             ) { t -> Store.global { it.copy(appTheme = t) } }
                         }
                     }
+                    Section("運作方式") {
+                        Padded {
+                            Segmented(
+                                listOf(false to "常駐", true to "只在用指定 App 時"),
+                                state.global.onDemand, Modifier.fillMaxWidth(), equal = true,
+                            ) { v -> Store.global { it.copy(onDemand = v) }; app.xiaoweiba.service.Wake.modeChanged(ctx) }
+                        }
+                        if (state.global.onDemand && state.global.weather.notify.enabled) {
+                            Div(); ResultLine("天氣通知只會喺用指定 App 時檢查")
+                        }
+                    }
                     Section("排查") {
                         NavRow("貼上紀錄") { nav.push(Screen.PasteLog) }
                     }

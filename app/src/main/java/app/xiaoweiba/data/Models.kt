@@ -486,6 +486,8 @@ data class GlobalCfg(
     val clip: ClipCfg = ClipCfg(),
     /** App screens: follow the system, or force light / dark. */
     val appTheme: BarTheme = BarTheme.SYSTEM,
+    /** 只在用指定 App 時運作 instead of 常駐. */
+    val onDemand: Boolean = false,
 ) {
     /** Which fields have a configured data source. Unconfigured ones are greyed out everywhere. */
     fun available(f: Field): Boolean = when (f) {
