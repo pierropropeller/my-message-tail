@@ -222,7 +222,9 @@ object CalendarSource {
             }
         }
         val merged = (events + fromRoutine).sortedBy { it.begin }
-        val list = if (cfg.dedupe) merged.distinctBy { it.title to it.begin } else merged
+        val deduped = if (cfg.dedupe) merged.distinctBy { it.title to it.begin } else merged
+        val tomorrow = dayStart(1)
+        val list = if (cfg.todayOnly) deduped.filter { it.begin < tomorrow } else deduped
         return list.firstOrNull { it.begin <= now } ?: list.firstOrNull { it.begin > now }
     }
 }

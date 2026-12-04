@@ -320,6 +320,10 @@ data class CalendarCfg(
     val lookaheadH: Int = 12,
     val skipAllDay: Boolean = true,
     val dedupe: Boolean = true,
+    /** Next event is tomorrow: show nothing today. */
+    val todayOnly: Boolean = true,
+    /** When sending, from this many hours away drop the minutes ("2 小時後"); 0 = never. */
+    val hoursOnlyFrom: Int = 2,
     val routine: RoutineCfg = RoutineCfg(),
 )
 

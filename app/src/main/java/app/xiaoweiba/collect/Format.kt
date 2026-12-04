@@ -174,14 +174,15 @@ object Format {
         return if (g.music.titleOnly || m.artist == null) m.title else "${m.title} – ${m.artist}"
     }
 
-    fun event(s: Snapshot): String? {
+    /** [hoursOnlyFrom] > 0: from that many hours away the minutes are dropped (2 小時 1 分 → 2 小時). */
+    fun event(s: Snapshot, hoursOnlyFrom: Int = 0): String? {
         val e = s.event ?: return null
         val now = System.currentTimeMillis()
         if (e.begin <= now) return "進行中 ${e.title}"
         val mins = ((e.begin - now) / 60_000L).toInt().coerceAtLeast(1)
         val rel = if (mins < 60) "$mins 分後" else {
             val h = mins / 60; val m = mins % 60
-            if (m == 0) "$h 小時後" else "$h 小時 $m 分後"
+            if (m == 0 || (hoursOnlyFrom > 0 && h >= hoursOnlyFrom)) "$h 小時後" else "$h 小時 $m 分後"
         }
         return "$rel ${e.title}"
     }
@@ -202,7 +203,7 @@ object Format {
         Field.WARNING -> warningText(s, g)
         Field.SKY -> skySymbol(s, g)
         Field.MUSIC -> music(s, g)
-        Field.CALENDAR -> event(s)
+        Field.CALENDAR -> event(s, g.calendar.hoursOnlyFrom)
         Field.BATTERY -> battery(s, g)
         Field.LAST_APP -> s.lastApp
     }?.takeIf { it.isNotBlank() }

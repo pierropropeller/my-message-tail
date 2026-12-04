@@ -461,6 +461,12 @@ fun DsCalendarScreen() {
             Div()
             ToggleRow("重複活動只算一次", c.dedupe) { v -> Store.global { it.copy(calendar = it.calendar.copy(dedupe = v)) } }
             Div()
+            ToggleRow("下一個在明天就不顯示", c.todayOnly) { v -> Store.global { it.copy(calendar = it.calendar.copy(todayOnly = v)) } }
+            Div()
+            LabeledRow("幾小時以上只發小時") {
+                Segmented(listOf(0 to "關", 1 to "1", 2 to "2", 3 to "3", 4 to "4"), c.hoursOnlyFrom) { v -> Store.global { it.copy(calendar = it.calendar.copy(hoursOnlyFrom = v)) } }
+            }
+            Div()
             val days = c.routine.days.sorted()
             val dayText = if (days == listOf(1, 2, 3, 4, 5)) "一至五" else days.joinToString("") { "一二三四五六日"[it - 1].toString() }
             NavRow("固定行程", value = if (c.routine.enabled) "$dayText・${c.routine.items.size} 項" else "關") { nav.push(Screen.Routine) }
