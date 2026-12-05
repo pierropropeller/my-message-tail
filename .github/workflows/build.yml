@@ -1,0 +1,100 @@
+name: Build APKs
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode release keystore
+        id: keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "::warning::RELEASE_KEYSTORE_BASE64 secret is not set, skipping the release APK."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build debug APK
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ steps.keystore.outputs.present == 'true' && format('{0}/release.jks', runner.temp) || '' }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Upload debug APK
+        # The release below is what gets installed; a full artifact quota must not block it.
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: autosign-debug-${{ github.run_number }}
+          retention-days: 3
+          path: app/build/outputs/apk/debug/*.apk
+
+      - name: Build release APK
+        if: steps.keystore.outputs.present == 'true'
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Upload release APK
+        if: steps.keystore.outputs.present == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: autosign-release-${{ github.run_number }}
+          retention-days: 3
+          path: app/build/outputs/apk/release/*.apk
+
+      # Publish a GitHub Release with both APKs on every push to main,
+      # and whenever the workflow is started by hand (prerelease off other branches).
+      - name: Collect APKs for release
+        if: steps.keystore.outputs.present == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk "dist/autosign-0.1.${{ github.run_number }}-release.apk"
+          cp app/build/outputs/apk/debug/*.apk "dist/autosign-0.1.${{ github.run_number }}-debug.apk"
+          echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Publish GitHub Release
+        if: steps.keystore.outputs.present == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: Autosign 0.1.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.ref != 'refs/heads/main' }}
+          make_latest: ${{ github.ref == 'refs/heads/main' }}
+          body: |
+            Built from `${{ github.ref_name }}` @ ${{ env.SHORT_SHA }}.
+
+            - **autosign-0.1.${{ github.run_number }}-release.apk**: the one to install day to day.
+            - **autosign-0.1.${{ github.run_number }}-debug.apk**: debug build, same app and key as release, so either one installs over the other.
+
+            Both are signed with the release key, so a newer build installs over the old one.
+          files: dist/*.apk

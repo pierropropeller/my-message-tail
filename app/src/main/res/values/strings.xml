@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Autosign</string>
+    <string name="a11y_description">Autosign 用無障礙服務偵測目標 App 的對話頁、把狀態文字貼進輸入框並按下發送鍵。只會讀取你加進 Autosign 的目標 App 畫面，資料不會上傳。</string>
+</resources>
