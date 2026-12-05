@@ -62,7 +62,7 @@ class OverlayController(private val service: AutoSendService) {
 
     fun destroy() {
         jobs.forEach { it.cancel() }
-        removeBar(); closeClip(); removeButton(); toast.dismiss(); detect?.dismiss(); detect = null
+        removeBar(); closeClip(); holdEnd(true); removeButton(); toast.dismiss(); detect?.dismiss(); detect = null
     }
 
     private fun currentApp(): TargetApp? = Store.current.app(A11yState.foreground.value)
@@ -158,7 +158,10 @@ class OverlayController(private val service: AutoSendService) {
                 onDragEnd = { draggingButton = false; snapAndSave(v, p) },
                 hold = object : Drag.Hold {
                     override fun start() = holdStart(v)
-                    override fun move(dx: Float, dy: Float) { if (gesture?.update(dx, dy) == true) vibrate(10) }
+                    override fun move(dx: Float, dy: Float) {
+                        main.removeCallbacks(holdTimeout); main.postDelayed(holdTimeout, HOLD_MAX_MS)
+                        if (gesture?.update(dx, dy) == true) vibrate(10)
+                    }
                     override fun end(dx: Float, dy: Float, cancelled: Boolean) = holdEnd(cancelled)
                 })
             runCatching { wm.addView(v, p) }
@@ -187,10 +190,18 @@ class OverlayController(private val service: AutoSendService) {
         if (runCatching { wm.addView(gv, lp) }.isFailure) return false
         gesture = gv
         vibrate(20)
+        // Safety net: if the finger's events stop (home / recents gesture took the touch), don't
+        // leave the hints on screen.
+        main.removeCallbacks(holdTimeout); main.postDelayed(holdTimeout, HOLD_MAX_MS)
         return true
     }
 
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val holdTimeout = Runnable { holdEnd(true) }
+    private val HOLD_MAX_MS = 8_000L
+
     private fun holdEnd(cancelled: Boolean) {
+        main.removeCallbacks(holdTimeout)
         val gv = gesture ?: return
         gesture = null
         runCatching { wm.removeView(gv) }
@@ -241,7 +252,7 @@ class OverlayController(private val service: AutoSendService) {
     }
 
     /** The target app is no longer in front (home, recents, another app). */
-    fun leftTarget() { closeClip() }
+    fun leftTarget() { holdEnd(true); closeClip() }
 
     /** Keyboard height when the panel opened; the panel closes when that keyboard goes away. */
     private var clipIme = 0
@@ -271,6 +282,7 @@ class OverlayController(private val service: AutoSendService) {
     }
 
     private fun removeButton() {
+        holdEnd(true)
         button?.let { if (it.parent != null) runCatching { wm.removeView(it) } }
         button = null; buttonParams = null; buttonPkg = null
     }
